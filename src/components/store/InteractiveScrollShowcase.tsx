@@ -26,44 +26,72 @@ export function InteractiveScrollShowcase() {
   const zoomContentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const smoothstep = (edge0: number, edge1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+
     let rafId = 0;
+    let targetP = 0;
+    let smoothP = 0;
 
-    const updateOnScroll = () => {
-      rafId = 0;
+    const applyPortal = (p: number) => {
+      const zoomT = Math.max(0, Math.min(1, p / 0.72));
+      const portalScale = 1 + Math.pow(zoomT, 2.15) * 16;
+      const veilOpacity = 1 - smoothstep(0.36, 0.74, p);
+      const photoT = smoothstep(0.12, 0.85, p);
+      const contentT = smoothstep(0.5, 0.86, p);
 
-      if (zoomSectionRef.current) {
-        const rect = zoomSectionRef.current.getBoundingClientRect();
-        if (rect.bottom > -200 && rect.top < window.innerHeight + 200) {
-          const totalScroll = Math.max(1, rect.height - window.innerHeight);
-          const scrolled = Math.max(0, Math.min(totalScroll, -rect.top));
-          const p = scrolled / totalScroll;
-
-          const portalScale = 1 + Math.pow(p, 1.7) * 4.5;
-          const veilOpacity = Math.max(0, Math.min(1, 1 - (p - 0.28) / 0.28));
-          const contentOpacity = Math.max(0, Math.min(1, (p - 0.38) / 0.32));
-
-          if (zoomWindowRef.current) {
-            zoomWindowRef.current.style.transform = `scale3d(${(1.08 - p * 0.08).toFixed(3)}, ${(1.08 - p * 0.08).toFixed(3)}, 1)`;
-          }
-          for (const svg of [zoomSvgDesktopRef.current, zoomSvgMobileRef.current]) {
-            if (svg) {
-              svg.style.opacity = veilOpacity.toFixed(3);
-              svg.style.transform = `scale(${portalScale.toFixed(3)})`;
-            }
-          }
-          if (zoomContentRef.current) {
-            zoomContentRef.current.style.opacity = contentOpacity.toFixed(3);
-            zoomContentRef.current.style.transform = `translate3d(0, ${((1 - contentOpacity) * 20).toFixed(1)}px, 0)`;
-          }
+      if (zoomWindowRef.current) {
+        const bgScale = 1.12 - photoT * 0.12;
+        const brightness = 0.68 - photoT * 0.18;
+        zoomWindowRef.current.style.transform = `scale3d(${bgScale.toFixed(3)}, ${bgScale.toFixed(3)}, 1)`;
+        zoomWindowRef.current.style.filter = `brightness(${brightness.toFixed(3)})`;
+      }
+      for (const svg of [zoomSvgDesktopRef.current, zoomSvgMobileRef.current]) {
+        if (svg) {
+          svg.style.opacity = veilOpacity.toFixed(3);
+          svg.style.transform = `scale(${portalScale.toFixed(3)})`;
         }
+      }
+      if (zoomContentRef.current) {
+        const y = (1 - contentT) * 28;
+        const cScale = 0.97 + contentT * 0.03;
+        zoomContentRef.current.style.opacity = contentT.toFixed(3);
+        zoomContentRef.current.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(${cScale.toFixed(3)})`;
+      }
+    };
+
+    const readTarget = () => {
+      if (!zoomSectionRef.current) return;
+      const rect = zoomSectionRef.current.getBoundingClientRect();
+      const totalScroll = Math.max(1, rect.height - window.innerHeight);
+      const scrolled = Math.max(0, Math.min(totalScroll, -rect.top));
+      targetP = scrolled / totalScroll;
+    };
+
+    const tick = () => {
+      rafId = 0;
+      if (reduced) {
+        smoothP = targetP;
+      } else {
+        smoothP += (targetP - smoothP) * 0.14;
+      }
+      applyPortal(smoothP);
+      if (!reduced && Math.abs(targetP - smoothP) > 0.0005) {
+        rafId = requestAnimationFrame(tick);
       }
     };
 
     const onScroll = () => {
-      if (!rafId) rafId = requestAnimationFrame(updateOnScroll);
+      readTarget();
+      if (!rafId) rafId = requestAnimationFrame(tick);
     };
 
-    updateOnScroll();
+    readTarget();
+    smoothP = targetP;
+    applyPortal(smoothP);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
@@ -342,13 +370,13 @@ export function InteractiveScrollShowcase() {
         id="taller-portal"
         ref={zoomSectionRef}
         aria-label="Taller de Judith Buti en Mingueo"
-        className="relative h-[160svh] bg-[#151412] text-white md:h-[220svh]"
+        className="relative h-[190svh] bg-[#151412] text-white md:h-[240svh]"
       >
         <div className="sticky top-0 flex h-[100svh] w-full items-center justify-center overflow-hidden">
           <div
             ref={zoomWindowRef}
             className="absolute inset-0 will-change-transform"
-            style={{ transform: "scale3d(1.08, 1.08, 1)" }}
+            style={{ transform: "scale3d(1.12, 1.12, 1)", filter: "brightness(0.68)" }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -358,7 +386,7 @@ export function InteractiveScrollShowcase() {
               height={1200}
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover object-[50%_22%] brightness-[0.52]"
+              className="h-full w-full object-cover object-[50%_22%]"
             />
           </div>
 
@@ -429,7 +457,7 @@ export function InteractiveScrollShowcase() {
           <div
             ref={zoomContentRef}
             className="relative z-10 mx-auto max-w-[720px] px-6 text-center will-change-transform"
-            style={{ opacity: 0, transform: "translate3d(0, 20px, 0)" }}
+            style={{ opacity: 0, transform: "translate3d(0, 28px, 0) scale(0.97)" }}
           >
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/75">
               Mingueo, Dibulla · La Guajira

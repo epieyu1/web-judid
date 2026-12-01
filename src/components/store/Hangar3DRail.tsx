@@ -74,82 +74,6 @@ function MinimalHookSvg({
   );
 }
 
-function playMetalHangerSound(
-  ctxRef: { current: AudioContext | null },
-  lastTimeRef: { current: number }
-) {
-  if (typeof window === "undefined") return;
-  const nowMs = performance.now();
-  if (nowMs - lastTimeRef.current < 75) return;
-  lastTimeRef.current = nowMs;
-
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-
-    if (!ctxRef.current) {
-      ctxRef.current = new AudioCtx();
-    }
-    const ctx = ctxRef.current;
-    if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
-    }
-    if (ctx.state !== "running") return;
-
-    const t0 = ctx.currentTime;
-    const duration = 0.085;
-    const jitter = 0.94 + Math.random() * 0.14;
-
-    // 1. Fricción de gancho metálico deslizando sobre barra
-    const bufferSize = Math.floor(ctx.sampleRate * duration);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      const env = Math.pow(1 - i / bufferSize, 1.8);
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
-
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(2900 * jitter, t0);
-    filter.frequency.exponentialRampToValueAtTime(2100 * jitter, t0 + duration);
-    filter.Q.value = 4.2;
-
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.055, t0);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-
-    noise.connect(filter);
-    filter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
-    noise.start(t0);
-    noise.stop(t0 + duration);
-
-    // 2. Resonancia metálica breve del gancho
-    const osc = ctx.createOscillator();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(2150 * jitter, t0);
-    osc.frequency.exponentialRampToValueAtTime(1680 * jitter, t0 + 0.065);
-
-    const oscGain = ctx.createGain();
-    oscGain.gain.setValueAtTime(0.022, t0);
-    oscGain.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.065);
-
-    osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
-    osc.start(t0);
-    osc.stop(t0 + 0.065);
-  } catch {
-    // ignorar si el navegador bloquea audio sin gesto previo
-  }
-}
-
 export function Hangar3DRail() {
   const { addItem, openBag } = useBag();
   const [activeIdx, setActiveIdx] = useState<number>(-1);
@@ -181,9 +105,6 @@ export function Hangar3DRail() {
 
   const targetIdxRef = useRef<number>(-1);
   const lastPointerXRef = useRef<number | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const lastSoundTimeRef = useRef<number>(0);
-  const lastSwipeSoundIdxRef = useRef<number>(2);
   const nodesRef = useRef<SpringNode[]>(
     RAIL_GARMENTS.map((_, i) => ({
       x: (i - (RAIL_GARMENTS.length - 1) / 2) * 120,
@@ -485,12 +406,7 @@ export function Hangar3DRail() {
       const nextCam = d.startCam - dx / dragPxPerItem;
       camTargetRef.current = nextCam;
       camPosRef.current = nextCam;
-      const nextFocused = ((Math.round(nextCam) % n) + n) % n;
-      if (nextFocused !== lastSwipeSoundIdxRef.current) {
-        lastSwipeSoundIdxRef.current = nextFocused;
-        playMetalHangerSound(audioCtxRef, lastSoundTimeRef);
-      }
-      setFocusedIdx(nextFocused);
+      setFocusedIdx(((Math.round(nextCam) % n) + n) % n);
     };
 
     const onTouchEnd = () => {
@@ -551,9 +467,6 @@ export function Hangar3DRail() {
   }, [openIdx]);
 
   const hoverGarment = (idx: number) => {
-    if (idx >= 0 && idx !== targetIdxRef.current) {
-      playMetalHangerSound(audioCtxRef, lastSoundTimeRef);
-    }
     targetIdxRef.current = idx;
     setActiveIdx(idx);
     if (idx >= 0) setFocusedIdx(idx);
@@ -569,10 +482,6 @@ export function Hangar3DRail() {
     if (delta > n / 2) delta -= n;
     if (delta < -n / 2) delta += n;
     camTargetRef.current = curRound + delta;
-    if (targetMod !== lastSwipeSoundIdxRef.current) {
-      lastSwipeSoundIdxRef.current = targetMod;
-      playMetalHangerSound(audioCtxRef, lastSoundTimeRef);
-    }
     setFocusedIdx(targetMod);
   };
 
@@ -581,10 +490,7 @@ export function Hangar3DRail() {
     const n = RAIL_GARMENTS.length;
     const nextCam = Math.round(camTargetRef.current) + delta;
     camTargetRef.current = nextCam;
-    const nextMod = ((nextCam % n) + n) % n;
-    lastSwipeSoundIdxRef.current = nextMod;
-    playMetalHangerSound(audioCtxRef, lastSoundTimeRef);
-    setFocusedIdx(nextMod);
+    setFocusedIdx(((nextCam % n) + n) % n);
   };
 
   const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -632,12 +538,7 @@ export function Hangar3DRail() {
     const nextCam = d.startCam - dx / dragPxPerItem;
     camTargetRef.current = nextCam;
     camPosRef.current = nextCam;
-    const nextFocused = ((Math.round(nextCam) % n) + n) % n;
-    if (nextFocused !== lastSwipeSoundIdxRef.current) {
-      lastSwipeSoundIdxRef.current = nextFocused;
-      playMetalHangerSound(audioCtxRef, lastSoundTimeRef);
-    }
-    setFocusedIdx(nextFocused);
+    setFocusedIdx(((Math.round(nextCam) % n) + n) % n);
   };
 
   const handleTrackPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
