@@ -44,7 +44,7 @@ export function InteractiveScrollShowcase() {
       const contentT = smoothstep(0.5, 0.86, p);
 
       if (zoomWindowRef.current) {
-        const bgScale = 1.12 - photoT * 0.12;
+        const bgScale = 1.18 - photoT * 0.1;
         const brightness = 0.68 - photoT * 0.18;
         zoomWindowRef.current.style.transform = `scale3d(${bgScale.toFixed(3)}, ${bgScale.toFixed(3)}, 1)`;
         zoomWindowRef.current.style.filter = `brightness(${brightness.toFixed(3)})`;
@@ -153,15 +153,15 @@ export function InteractiveScrollShowcase() {
 
           <div className="mt-7 grid grid-cols-2 gap-3.5 sm:gap-5 md:mt-10 md:grid-cols-4 md:gap-6">
             {featuredGarments.map((g) => (
-              <article key={g.id} className="group flex flex-col">
-                <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1.5 group-hover:shadow-md sm:rounded-3xl">
+              <article key={g.id} className="group relative z-10 flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:-translate-y-2.5 hover:scale-[1.03]">
+                <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:shadow-[0_24px_42px_-12px_rgba(21,20,18,0.22)] group-hover:ring-1 group-hover:ring-[#151412]/12 sm:rounded-3xl">
                   <Link href={`/coleccion/${g.slug}`} className="block h-full w-full">
                     <Image
                       src={g.images.wear}
                       alt={`${g.title} — ${g.colorLabel}`}
                       fill
                       sizes="(min-width: 768px) 24vw, 46vw"
-                      className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                      className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.07]"
                     />
                   </Link>
                   <button
@@ -313,15 +313,15 @@ export function InteractiveScrollShowcase() {
 
             <div className="mt-4 grid grid-cols-2 gap-3.5 sm:gap-5 md:grid-cols-4 md:gap-6">
               {trendingGarments.map((g) => (
-                <article key={g.id} className="group flex flex-col">
-                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1.5 group-hover:shadow-md sm:rounded-3xl">
+                <article key={g.id} className="group relative z-10 flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:-translate-y-2.5 hover:scale-[1.03]">
+                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:shadow-[0_24px_42px_-12px_rgba(21,20,18,0.22)] group-hover:ring-1 group-hover:ring-[#151412]/12 sm:rounded-3xl">
                     <Link href={`/coleccion/${g.slug}`} className="block h-full w-full">
                       <Image
                         src={g.images.wear}
                         alt={`${g.title} — ${g.colorLabel}`}
                         fill
                         sizes="(min-width: 768px) 24vw, 46vw"
-                        className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                        className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.07]"
                       />
                     </Link>
                     <button
@@ -376,7 +376,7 @@ export function InteractiveScrollShowcase() {
           <div
             ref={zoomWindowRef}
             className="absolute inset-0 will-change-transform"
-            style={{ transform: "scale3d(1.12, 1.12, 1)", filter: "brightness(0.68)" }}
+            style={{ transform: "scale3d(1.18, 1.18, 1)", filter: "brightness(0.68)" }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -386,7 +386,7 @@ export function InteractiveScrollShowcase() {
               height={1200}
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover object-[50%_22%]"
+              className="h-full w-full object-cover object-[34%_18%] md:object-[34%_24%] md:translate-x-[6%]"
             />
           </div>
 
@@ -499,15 +499,15 @@ export function InteractiveScrollShowcase() {
 
           <div className="mt-7 grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-5 md:mt-10 lg:grid-cols-3">
             {RAIL_GARMENTS.map((g) => (
-              <article key={g.id} className="group flex flex-col">
-                <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1.5 group-hover:shadow-md sm:rounded-3xl">
+              <article key={g.id} className="group relative z-10 flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:-translate-y-2.5 hover:scale-[1.03]">
+                <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:shadow-[0_24px_42px_-12px_rgba(21,20,18,0.22)] group-hover:ring-1 group-hover:ring-[#151412]/12 sm:rounded-3xl">
                   <Link href={`/coleccion/${g.slug}`} className="block h-full w-full">
                     <Image
                       src={g.images.wear}
                       alt={`${g.title} — ${g.colorLabel}`}
                       fill
                       sizes="(min-width: 1024px) 16vw, (min-width: 640px) 30vw, 46vw"
-                      className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                      className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.07]"
                     />
                   </Link>
                   <button

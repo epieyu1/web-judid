@@ -219,8 +219,8 @@ export function Hangar3DRail() {
 
           const t = clamp(it.p, 0, 1);
           const e = easeSmooth(t);
-          const z = e * 68;
-          const scale = 0.95 + e * 0.1;
+          const z = e * 84;
+          const scale = 0.94 + e * 0.14;
 
           el.style.opacity = "1";
           el.style.pointerEvents = "auto";

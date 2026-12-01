@@ -147,15 +147,15 @@ export default function ColeccionPage() {
           ) : (
             <div className="grid grid-cols-2 gap-3.5 sm:gap-6 lg:grid-cols-3">
               {filtered.map((g) => (
-                <article key={g.id} className="group flex flex-col">
-                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1.5 group-hover:shadow-md sm:rounded-3xl">
+                <article key={g.id} className="group relative z-10 flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:-translate-y-2.5 hover:scale-[1.03]">
+                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:shadow-[0_24px_42px_-12px_rgba(21,20,18,0.22)] group-hover:ring-1 group-hover:ring-[#151412]/12 sm:rounded-3xl">
                     <Link href={`/coleccion/${g.slug}`} className="block h-full w-full">
                       <Image
                         src={g.images.wear}
                         alt={`${g.title} — ${g.colorLabel}`}
                         fill
                         sizes="(min-width: 1024px) 30vw, 46vw"
-                        className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
+                        className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.07]"
                       />
                     </Link>
 
