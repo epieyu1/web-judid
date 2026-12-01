@@ -1,26 +1,493 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-instrument), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --bg-primary: #FAF8F5;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F2EDE6;
+  --accent: #B83227;
+  --rail-metal: #B5B7BC;
+  --rail-bracket: #222326;
+  --text-primary: #151412;
+  --text-secondary: #4D4A46;
+  --text-muted: #7C7770;
+  --border-subtle: rgba(21, 20, 18, 0.09);
+
+  --text-display-xl: clamp(2.25rem, 6.2vw, 5.25rem);
+  --text-display-l: clamp(1.75rem, 4.2vw, 3.6rem);
+  --text-display-m: clamp(1.45rem, 2.8vw, 2.45rem);
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ============================================================================
+   PERCHERO Y SUPERFICIES CÁLIDAS (MISMA ATMÓSFERA CON VIDA EN TODA LA PÁGINA)
+   ============================================================================ */
+.wr-room,
+.jb-warm-surface {
+  position: relative;
+  overflow-x: clip;
+  background:
+    radial-gradient(68% 58% at 50% 34%, #FFFFFF 0%, #FAF8F5 60%, #EFEAE2 100%);
+  isolation: isolate;
+}
+
+.wr-room::after,
+.jb-warm-surface::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22%;
+  background: linear-gradient(180deg, rgba(239, 234, 226, 0) 0%, rgba(232, 224, 212, 0.55) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.jb-warm-alt {
+  position: relative;
+  overflow-x: clip;
+  background:
+    radial-gradient(75% 60% at 50% 24%, #FAF8F5 0%, #F3EDE4 56%, #EAE1D5 100%);
+  isolation: isolate;
+}
+
+.wr-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  perspective: 1600px;
+}
+
+.wr-bar-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-top: 14px;
+}
+
+/* Barra minimalista horizontal: línea fina arquitectónica con tirantes superiores */
+.wr-bar {
+  position: relative;
+  z-index: 2;
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2b2a27 0%, #151412 65%, #3a3834 100%);
+  box-shadow: 0 3px 8px rgba(21, 20, 18, 0.14);
+}
+
+/* Tirantes verticales finos en los extremos (estilo estudio del video) */
+.wr-bracket {
+  position: absolute;
+  bottom: 2px;
+  width: 1.5px;
+  height: 26px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(21, 20, 18, 0.14) 0%, #151412 100%);
+}
+
+.wr-bracket--left {
+  left: 8px;
+}
+
+.wr-bracket--right {
+  right: 8px;
+}
+
+/* Escenario 3D unificado: y=0 coincide exactamente con el borde superior de la barra */
+.wr-track {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  margin-top: -4px;
+  height: clamp(390px, 54svh, 470px);
+  transform-style: preserve-3d;
+  touch-action: pan-y;
+  overscroll-behavior-x: contain;
+  overflow-x: clip;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Nodo anclado exactamente al eje superior de la barra */
+.wr-item {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: clamp(210px, 56vw, 260px);
+  height: 100%;
+  margin-left: calc(clamp(210px, 56vw, 260px) / -2);
+  transform-style: preserve-3d;
+  transform-origin: 50% 2px;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  cursor: pointer;
+  touch-action: pan-y;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Péndulo sutil pivotando exactamente desde la barra (y=2px) */
+.wr-swing {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 2px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* Gancho minimalista metálico: el interior de la curva descansa en y=0..4px sobre la barra */
+.wr-hook-svg {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 28px;
+  height: 32px;
+  margin-left: -14px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+  transform-origin: 50% 8px;
+  will-change: transform;
+}
+
+/* Etiqueta colgante de papel con ojal metálico e hilo curvo (conservada) */
+.wr-tag {
+  position: absolute;
+  top: 40px;
+  left: calc(50% + 14px);
+  width: 50px;
+  transform-origin: -14px -18px;
+  pointer-events: none;
+  z-index: 6;
+  will-change: transform, opacity;
+}
+
+.wr-string {
+  position: absolute;
+  top: -32px;
+  left: -18px;
+  width: 54px;
+  height: 54px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wr-string path {
+  fill: none;
+  stroke: rgba(68, 62, 52, 0.45);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.wr-tag-card {
+  position: relative;
+  padding: 13px 4px 7px;
+  background: linear-gradient(180deg, #FAF8F3 0%, #EFECE3 100%);
+  border-radius: 3px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 10px 18px -6px rgba(21, 20, 18, 0.24),
+    0 2px 4px rgba(21, 20, 18, 0.08);
+  text-align: center;
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% 100%,
+    0 100%,
+    0 9px
+  );
+}
+
+.wr-eyelet {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid #8a8275;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: #FAF8F5;
+}
+
+.wr-tag-no {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8a8278;
+}
+
+.wr-tag-price {
+  display: block;
+  margin: 3px 0;
+  padding: 2px 0;
+  border-top: 1px dashed rgba(21, 20, 18, 0.14);
+  border-bottom: 1px dashed rgba(21, 20, 18, 0.14);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #151412;
+}
+
+.wr-tag-sub {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 6.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7c766d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Prenda limpia por delante del vástago inferior del gancho (z-index: 2) */
+.wr-garment-box {
+  position: absolute;
+  top: 18px;
+  left: 0;
+  width: 100%;
+  height: calc(100% - 26px);
+  transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.wr-garment-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: top center;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: 50% 0;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  filter:
+    drop-shadow(0 1px 1px rgba(21, 20, 18, 0.12))
+    drop-shadow(0 14px 20px rgba(21, 20, 18, 0.11));
+}
+
+.wr-floor-shadow {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 50%;
+  height: 10px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgba(21, 20, 18, 0.14), transparent);
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .wr-track {
+    height: clamp(470px, 62svh, 600px);
+  }
+  .wr-item {
+    width: clamp(265px, 24.5vw, 355px);
+    margin-left: calc(clamp(265px, 24.5vw, 355px) / -2);
+  }
+  .wr-tag {
+    top: 48px;
+    left: calc(50% + 18px);
+    width: 54px;
+  }
+  .wr-tag-price {
+    font-size: 9px;
+  }
+}
+
+/* Transición suave in-situ al enfocar una prenda (estilo zoom del video) */
+.wr-stage-fade {
+  transition: opacity 380ms var(--ease-editorial), transform 420ms var(--ease-editorial);
+}
+
+.wr-zoom-stage {
+  animation: wr-zoom-in 420ms var(--ease-editorial) both;
+}
+
+@keyframes wr-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.wr-pill-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(21, 20, 18, 0.08);
+  box-shadow: 0 8px 24px -6px rgba(21, 20, 18, 0.12);
+  backdrop-filter: blur(8px);
+}
+
+.wr-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: rgba(21, 20, 18, 0.2);
+  cursor: pointer;
+  transition: width 260ms var(--ease-editorial), background-color 220ms ease;
+}
+
+.wr-dot--active {
+  width: 20px;
+  background: #151412;
+}
+
+/* ============================================================================
+   TIPOGRAFÍA EDITORIAL Y UTILIDADES
+   ============================================================================ */
+@layer components {
+  .display-xl {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: var(--text-display-xl);
+    line-height: 0.96;
+    letter-spacing: -0.025em;
+  }
+  .display-l {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: var(--text-display-l);
+    line-height: 0.98;
+    letter-spacing: -0.02em;
+  }
+  .display-m {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: var(--text-display-m);
+    line-height: 1.04;
+    letter-spacing: -0.015em;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: 999px;
+    background: var(--text-primary);
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    transition: background-color 180ms ease, transform 180ms var(--ease-editorial);
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .btn-primary:hover { background: #2C2E33; }
+  }
+  .btn-primary:active {
+    transform: scale(0.98);
+  }
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 20px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(17, 17, 19, 0.06);
+    transition: background-color 180ms ease;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .btn-secondary:hover { background: var(--bg-elevated); }
+  }
+}
+
+.hg-fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 16px 22px rgba(17, 17, 19, 0.18));
+}
+
+.hg-landed {
+  animation: hg-landed 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes hg-landed {
+  40% { transform: scale(1.16); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  .wr-item, .btn-primary, .btn-secondary, .wr-stage-fade, .wr-zoom-stage, .wr-dot { transition: none !important; animation: none !important; }
 }

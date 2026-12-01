@@ -1,0 +1,65 @@
+{
+  "g1": {
+    "id": "g1",
+    "front": { "file": "img-mx25hrpa-6c149be2.png", "bottom": 500 },
+    "back": { "file": "img-mx27866j-b7496814.png", "bottom": 500 },
+    "side": { "file": "img-mx27cjwx-515246b6.png", "bottom": 500 },
+    "wear": { "file": "img-mx27d6bv-e477308f.png" }
+  },
+  "g2": {
+    "id": "g2",
+    "front": { "file": "img-mx25a4vm-cfae2500.png", "bottom": 952 },
+    "back": { "file": "img-mx25jlcg-e9f3ec9d.png", "bottom": 952 },
+    "side": { "file": "img-mx25s2q6-409c5606.png", "bottom": 952 },
+    "wear": { "file": "img-mx25iks1-5be8ab8b.png" }
+  },
+  "g3": {
+    "id": "g3",
+    "front": { "file": "img-mx26emvn-8d230c14.png", "bottom": 700 },
+    "back": { "file": "img-mx3bm2p7-b78b401d.png", "bottom": 700 },
+    "side": { "file": "img-mx3bpjwo-225680c0.png", "bottom": 700 },
+    "wear": { "file": "img-mx3c3yrc-c9416180.png" }
+  },
+  "g4": {
+    "id": "g4",
+    "front": { "file": "img-mx271sm2-c11b8384.png", "bottom": 880 },
+    "back": { "file": "img-mx3c4ld1-a0c3be77.png", "bottom": 880 },
+    "side": { "file": "img-mx3cfnn0-36e041a2.png", "bottom": 880 },
+    "wear": { "file": "img-mx3cf7ts-ae512c3e.png" }
+  },
+  "g5": {
+    "id": "g5",
+    "front": { "file": "img-mx26ewhu-c5b74933.png", "bottom": 900 },
+    "back": { "file": "img-mx3d1j7j-7a2142b7.png", "bottom": 900 },
+    "side": { "file": "img-mx3d2mvh-36f68240.png", "bottom": 900 },
+    "wear": { "file": "img-mx3dpeb8-4ea7972a.png" }
+  },
+  "g6": {
+    "id": "g6",
+    "front": { "file": "img-mx278ivu-832eeceb.png", "bottom": 660 },
+    "back": { "file": "img-mx3doz5p-60db2886.png", "bottom": 660 },
+    "side": { "file": "img-mx3ecmx7-e7b0c921.png", "bottom": 660 },
+    "wear": { "file": "img-mx3ebkak-4af873fb.png" }
+  },
+  "g7": {
+    "id": "g7",
+    "front": { "file": "img-mx26xenq-ed52f5d6.png", "bottom": 700 },
+    "back": { "file": "img-mx3ev6jt-df54d910.png", "bottom": 700 },
+    "side": { "file": "img-mx3eupxw-05da041e.png", "bottom": 700 },
+    "wear": { "file": "img-mx3hy68f-a09ecc38.png" }
+  },
+  "g8": {
+    "id": "g8",
+    "front": { "file": "img-mx272mj1-cf922cde.png", "bottom": 880 },
+    "back": { "file": "img-mx3hydo3-6cd6a196.png", "bottom": 880 },
+    "side": { "file": "img-mx3i4l76-951e2e83.png", "bottom": 880 },
+    "wear": { "file": "img-mx3i59rl-02e155ed.png" }
+  },
+  "g9": {
+    "id": "g9",
+    "front": { "file": "img-mx3ll9md-e0d41fdf.png", "bottom": 900 },
+    "back": { "file": "img-mx3lplmn-8240df19.png", "bottom": 900 },
+    "side": { "file": "img-mx3lqrox-f9b759f9.png", "bottom": 900 },
+    "wear": { "file": "img-mx3ls427-177216f4.png" }
+  }
+}

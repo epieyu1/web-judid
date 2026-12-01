@@ -1,0 +1,9 @@
+# Judith Buti — Boutique de Ropa Femenina en Mingueo, Dibulla
+
+> Ropa femenina confeccionada en series cortas y bajo encargo a medida por Judith Peña Zabaleta en Mingueo, Dibulla, La Guajira, Colombia.
+
+## Experiencia y Catálogo (6 piezas)
+- `/`: Perchero interactivo en CSS 3D (rotación de perfil a frente con separación lateral), prendas destacadas de temporada, lookbook interactivo del Caribe, portal del taller y bolsa hacia WhatsApp.
+- `/coleccion`: Catálogo completo filtrable con vistas Frente, Lado, Espalda y Puesta.
+- `/a-medida`: Proceso de confección sobre medidas y configurador de pedido.
+- `/la-casa`, `/preguntas`, `/envios`: Historia del taller en Mingueo, guía de tallas en cm y envíos nacionales.
