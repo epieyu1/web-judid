@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { RAIL_GARMENTS, type RailGarment } from "@/content/rail-data";
+import { SHOWCASE_PRODUCTS, type RailGarment } from "@/content/rail-data";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { useBag } from "@/components/store/BagContext";
@@ -20,8 +20,8 @@ export default function ColeccionPage() {
     const q = searchQuery.trim().toLowerCase();
     const byCat =
       activeCategory === "Todo"
-        ? RAIL_GARMENTS
-        : RAIL_GARMENTS.filter((g) => g.category === activeCategory);
+        ? SHOWCASE_PRODUCTS
+        : SHOWCASE_PRODUCTS.filter((g) => g.category === activeCategory);
 
     const bySearch = q
       ? byCat.filter(
@@ -145,33 +145,32 @@ export default function ColeccionPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3.5 sm:gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3 lg:gap-6">
               {filtered.map((g) => (
-                <article key={g.id} className="group relative z-10 flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:-translate-y-2.5 hover:scale-[1.03]">
-                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-[#FFFFFF] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:shadow-[0_24px_42px_-12px_rgba(21,20,18,0.22)] group-hover:ring-1 group-hover:ring-[#151412]/12 sm:rounded-3xl">
+                <article
+                  key={g.id}
+                  className="group relative z-10 flex flex-col rounded-2xl bg-[#FFFFFF] p-1.5 pb-3 shadow-[0_6px_22px_-8px_rgba(21,20,18,0.1)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:rounded-3xl sm:p-2 sm:pb-3.5 [@media(hover:hover)]:hover:z-20 [@media(hover:hover)]:hover:-translate-y-2 [@media(hover:hover)]:hover:shadow-[0_22px_40px_-12px_rgba(21,20,18,0.18)]"
+                >
+                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl bg-[#F7F5F0] sm:rounded-2xl">
                     <Link href={`/coleccion/${g.slug}`} className="block h-full w-full">
                       <Image
                         src={g.images.wear}
                         alt={`${g.title} — ${g.colorLabel}`}
                         fill
                         sizes="(min-width: 1024px) 30vw, 46vw"
-                        className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.07]"
+                        className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] [@media(hover:hover)]:group-hover:scale-[1.05]"
                       />
                     </Link>
-
-                    <span className="absolute bottom-2.5 left-2.5 rounded-full bg-[#FFFFFF]/92 px-2.5 py-0.5 font-mono text-[9.5px] font-medium text-[#151412] sm:bottom-3 sm:left-3">
-                      {g.category}
-                    </span>
 
                     <button
                       type="button"
                       aria-label={`Añadir ${g.title} a la bolsa`}
                       onClick={() => handleQuickAdd(g)}
-                      className="absolute right-2.5 top-2.5 flex size-9 items-center justify-center rounded-full bg-[#FFFFFF]/95 text-[#151412] shadow-sm transition-colors hover:bg-[#151412] hover:text-white cursor-pointer sm:right-3 sm:top-3"
+                      className="absolute right-2 top-2 flex size-8 items-center justify-center rounded-full bg-[#FFFFFF]/95 text-[#151412] shadow-sm transition-colors hover:bg-[#151412] hover:text-white cursor-pointer sm:right-2.5 sm:top-2.5 sm:size-9"
                     >
                       <svg
                         viewBox="0 0 24 24"
-                        className="size-4"
+                        className="size-3.5 sm:size-4"
                         fill="none"
                         stroke="currentColor"
                         strokeWidth="2"
@@ -186,14 +185,14 @@ export default function ColeccionPage() {
                     </button>
                   </div>
 
-                  <div className="mt-2.5 px-0.5 sm:mt-3">
+                  <div className="mt-2.5 px-1 sm:mt-3 sm:px-1.5">
                     <Link
                       href={`/coleccion/${g.slug}`}
-                      className="block truncate text-[14px] font-semibold tracking-[-0.01em] text-[#151412] hover:text-[#B83227] sm:text-[16px]"
+                      className="block line-clamp-1 text-[12.5px] font-semibold leading-snug tracking-[-0.01em] text-[#151412] hover:text-[#B83227] sm:text-[15px]"
                     >
                       {g.title}
                     </Link>
-                    <p className="mt-0.5 text-[13px] font-medium text-[#4D4A46] tabular-nums">
+                    <p className="mt-0.5 text-[11.5px] font-medium text-[#7C7770] tabular-nums sm:text-[13px]">
                       {g.priceFormatted} COP
                     </p>
                   </div>

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { RAIL_GARMENTS } from "@/content/rail-data";
+import { RAIL_GARMENTS, SHOWCASE_PRODUCTS } from "@/content/rail-data";
 import { ProductDetailClient } from "@/components/store/ProductDetailClient";
 
+const ALL_PRODUCTS = [...RAIL_GARMENTS, ...SHOWCASE_PRODUCTS];
+
 export function generateStaticParams() {
-  return RAIL_GARMENTS.map((g) => ({ slug: g.slug }));
+  return ALL_PRODUCTS.map((g) => ({ slug: g.slug }));
 }
 
 export async function generateMetadata({
@@ -13,7 +15,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const garment = RAIL_GARMENTS.find((g) => g.slug === slug);
+  const garment = ALL_PRODUCTS.find((g) => g.slug === slug);
   if (!garment) return { title: "Prenda no encontrada" };
   return {
     title: garment.title,
@@ -33,7 +35,7 @@ export default async function ProductPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const garment = RAIL_GARMENTS.find((g) => g.slug === slug);
+  const garment = ALL_PRODUCTS.find((g) => g.slug === slug);
   if (!garment) notFound();
   return <ProductDetailClient garment={garment} />;
 }

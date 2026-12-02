@@ -35,7 +35,7 @@ for (const file of sourceFiles) {
 }
 if (!errors.length) checks.push("Gate 1 & 2: Paleta única (#FFFFFF / #F7F7F8 / #111113), nueva tipografía Syne/Jakarta y aislamiento de marca verificados");
 
-// Gate 3: 24 AVIF + 24 WebP en public/images/rail (6 prendas x 4 vistas)
+// Gate 3: 36 AVIF en public/images/rail (9 prendas originales del perchero x 4 vistas)
 const railAvifs = walkFiles(path.join(PUBLIC_IMAGES, "rail"), [".avif"]);
 if (railAvifs.length < 36) {
   errors.push(`Gate 3: Se esperaban 36 AVIF en public/images/rail y hay ${railAvifs.length}`);

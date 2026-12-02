@@ -18,9 +18,9 @@
   --text-muted: #7C7770;
   --border-subtle: rgba(21, 20, 18, 0.09);
 
-  --text-display-xl: clamp(2.25rem, 6.2vw, 5.25rem);
-  --text-display-l: clamp(1.75rem, 4.2vw, 3.6rem);
-  --text-display-m: clamp(1.45rem, 2.8vw, 2.45rem);
+  --text-display-xl: clamp(2.1rem, 6.2vw, 5.25rem);
+  --text-display-l: clamp(1.5rem, 4.2vw, 3.6rem);
+  --text-display-m: clamp(1.3rem, 2.8vw, 2.45rem);
   --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
