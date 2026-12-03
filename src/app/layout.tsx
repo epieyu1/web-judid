@@ -6,50 +6,49 @@ import "./tailwind-out.css";
 import { SmoothScroll } from "@/components/providers/SmoothScroll";
 import { BagProvider } from "@/components/store/BagContext";
 import { BagDrawer } from "@/components/store/BagDrawer";
+import { CustomOrderModal } from "@/components/store/CustomOrderModal";
 
-const instrumentSerif = localFont({
+const cormorant = localFont({
   src: [
     {
-      path: "../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2",
+      path: "../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-300-normal.woff2",
+      style: "normal",
+      weight: "300",
+    },
+    {
+      path: "../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-400-normal.woff2",
       style: "normal",
       weight: "400",
     },
     {
-      path: "../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2",
+      path: "../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-normal.woff2",
+      style: "normal",
+      weight: "500",
+    },
+    {
+      path: "../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-400-italic.woff2",
       style: "italic",
       weight: "400",
     },
   ],
-  variable: "--font-instrument",
+  variable: "--font-cormorant",
   display: "swap",
 });
 
-const jakarta = localFont({
+const inter = localFont({
   src: [
     {
-      path: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2",
+      path: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
       style: "normal",
-      weight: "200 800",
+      weight: "200 700",
     },
     {
-      path: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-italic.woff2",
+      path: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-italic.woff2",
       style: "italic",
-      weight: "200 800",
+      weight: "200 700",
     },
   ],
-  variable: "--font-jakarta",
-  display: "swap",
-});
-
-const jetbrains = localFont({
-  src: [
-    {
-      path: "../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2",
-      style: "normal",
-      weight: "100 800",
-    },
-  ],
-  variable: "--font-jetbrains",
+  variable: "--font-inter",
   display: "swap",
 });
 
@@ -77,9 +76,9 @@ export const metadata: Metadata = {
     locale: "es_CO",
     images: [
       {
-        url: "/images/rail/g2-wear.avif",
-        width: 800,
-        height: 1000,
+        url: "/images/reales/real-02.avif",
+        width: 1000,
+        height: 1250,
         alt: "Judith Buti — Colección femenina en Mingueo, Dibulla",
       },
     ],
@@ -89,7 +88,7 @@ export const metadata: Metadata = {
     title: "Judith Buti — Moda Femenina del Caribe",
     description:
       "Ropa femenina hecha a mano en Mingueo, Dibulla, La Guajira.",
-    images: ["/images/rail/g2-wear.avif"],
+    images: ["/images/reales/real-02.avif"],
   },
 };
 
@@ -101,7 +100,7 @@ export default function RootLayout({
   return (
     <html
       lang="es-CO"
-      className={`${instrumentSerif.variable} ${jakarta.variable} ${jetbrains.variable} h-full antialiased`}
+      className={`${cormorant.variable} ${inter.variable} h-full antialiased`}
     >
       <head>
         <noscript>
@@ -126,6 +125,7 @@ export default function RootLayout({
           </Suspense>
           {children}
           <BagDrawer />
+          <CustomOrderModal />
         </BagProvider>
       </body>
     </html>

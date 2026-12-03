@@ -24,7 +24,11 @@ export async function generateMetadata({
     openGraph: {
       title: `${garment.title} — Judith Buti`,
       description: garment.blurb,
-      images: [garment.images.wear],
+      images: [
+        garment.images.front.includes("/rail/")
+          ? garment.images.front
+          : garment.images.wear,
+      ],
     },
   };
 }

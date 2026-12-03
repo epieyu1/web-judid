@@ -6,9 +6,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
-import { RAIL_GARMENTS, type RailGarment } from "@/content/rail-data";
+import {
+  RAIL_GARMENTS,
+  SHOWCASE_PRODUCTS,
+  type RailGarment,
+} from "@/content/rail-data";
 import { judithBoutique } from "@/content/site";
 
 export interface BagLineItem {
@@ -18,27 +23,42 @@ export interface BagLineItem {
   quantity: number;
 }
 
+export interface OrderCustomerDetails {
+  fullName: string;
+  phone: string;
+  city: string;
+  address: string;
+  paymentMethod: string;
+  notes?: string;
+}
+
 interface BagContextValue {
   items: BagLineItem[];
   totalCount: number;
   subtotalCop: number;
-  freeShippingThresholdCop: number;
   isOpen: boolean;
+  startInCheckout: boolean;
   toastMessage: string | null;
+  isCustomOrderOpen: boolean;
+  customOrderPrefill: string;
   openBag: () => void;
+  openCheckout: () => void;
   closeBag: () => void;
+  openCustomOrder: (prefill?: string) => void;
+  closeCustomOrder: () => void;
   addItem: (garment: RailGarment, size: string, quantity?: number) => void;
+  buyNow: (garment: RailGarment, size: string, quantity?: number) => void;
   updateQuantity: (lineId: string, delta: number) => void;
   removeItem: (lineId: string) => void;
   clearBag: () => void;
-  buildWhatsAppOrderUrl: () => string;
+  buildWhatsAppOrderUrl: (details?: OrderCustomerDetails) => string;
 }
 
 const BagContext = createContext<BagContextValue | null>(null);
 
 const STORAGE_KEY = "judith_buti_3d_bag_v2";
-const FREE_SHIPPING_COP = 300000;
 const MAX_ITEM_QTY = 20;
+const ALL_GARMENTS: RailGarment[] = [...RAIL_GARMENTS, ...SHOWCASE_PRODUCTS];
 
 interface PersistedBagEntry {
   garmentId: string;
@@ -46,55 +66,69 @@ interface PersistedBagEntry {
   quantity: number;
 }
 
-export function BagProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<BagLineItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const restored: BagLineItem[] = [];
-          for (const entry of parsed) {
-            if (!entry || typeof entry !== "object") continue;
-            const rec = entry as Record<string, unknown>;
-            const gId =
-              typeof rec.garmentId === "string"
-                ? rec.garmentId
-                : typeof (rec.garment as Record<string, unknown> | undefined)?.id === "string"
-                  ? ((rec.garment as Record<string, unknown>).id as string)
-                  : null;
-            const size = typeof rec.size === "string" ? rec.size : null;
-            const rawQty = typeof rec.quantity === "number" ? Math.floor(rec.quantity) : 0;
-            if (!gId || !size || rawQty < 1) continue;
+function readPersistedBag(): BagLineItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const restored: BagLineItem[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== "object") continue;
+      const rec = entry as Record<string, unknown>;
+      const gId =
+        typeof rec.garmentId === "string"
+          ? rec.garmentId
+          : typeof (rec.garment as Record<string, unknown> | undefined)
+                ?.id === "string"
+            ? ((rec.garment as Record<string, unknown>).id as string)
+            : null;
+      const size = typeof rec.size === "string" ? rec.size : null;
+      const rawQty =
+        typeof rec.quantity === "number" ? Math.floor(rec.quantity) : 0;
+      if (!gId || !size || rawQty < 1) continue;
 
-            const canonicalGarment = RAIL_GARMENTS.find((g) => g.id === gId);
-            if (!canonicalGarment) continue;
-            const validVariant = canonicalGarment.variants.find(
-              (v) => v.size === size && v.available
-            );
-            if (!validVariant) continue;
+      const canonicalGarment = ALL_GARMENTS.find((g) => g.id === gId);
+      if (!canonicalGarment) continue;
+      const validVariant = canonicalGarment.variants.find(
+        (v) => v.size === size && v.available
+      );
+      if (!validVariant) continue;
 
-            const safeQty = Math.min(MAX_ITEM_QTY, rawQty);
-            restored.push({
-              lineId: `${canonicalGarment.id}__${size}`,
-              garment: canonicalGarment,
-              size,
-              quantity: safeQty,
-            });
-          }
-          return restored;
-        }
-      }
-    } catch {
-      // ignore storage errors
+      restored.push({
+        lineId: `${canonicalGarment.id}__${size}`,
+        garment: canonicalGarment,
+        size,
+        quantity: Math.min(MAX_ITEM_QTY, rawQty),
+      });
     }
+    return restored;
+  } catch {
     return [];
-  });
+  }
+}
+
+export function BagProvider({ children }: { children: React.ReactNode }) {
+  const [items, setItems] = useState<BagLineItem[]>([]);
+  const hydratedRef = useRef(false);
+
   const [isOpen, setIsOpen] = useState(false);
+  const [startInCheckout, setStartInCheckout] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isCustomOrderOpen, setIsCustomOrderOpen] = useState(false);
+  const [customOrderPrefill, setCustomOrderPrefill] = useState("");
 
   useEffect(() => {
+    const restored = readPersistedBag();
+    hydratedRef.current = true;
+    if (restored.length > 0) {
+      queueMicrotask(() => setItems(restored));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
     try {
       const compact: PersistedBagEntry[] = items.map((item) => ({
         garmentId: item.garment.id,
@@ -107,12 +141,36 @@ export function BagProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items]);
 
-  const openBag = useCallback(() => setIsOpen(true), []);
-  const closeBag = useCallback(() => setIsOpen(false), []);
+  const openBag = useCallback(() => {
+    setStartInCheckout(false);
+    setIsOpen(true);
+  }, []);
+
+  const openCheckout = useCallback(() => {
+    setStartInCheckout(true);
+    setIsOpen(true);
+  }, []);
+
+  const closeBag = useCallback(() => {
+    setIsOpen(false);
+    setStartInCheckout(false);
+  }, []);
+
+  const openCustomOrder = useCallback((prefill = "") => {
+    setCustomOrderPrefill(prefill);
+    setIsCustomOrderOpen(true);
+  }, []);
+
+  const closeCustomOrder = useCallback(() => {
+    setIsCustomOrderOpen(false);
+  }, []);
 
   const addItem = useCallback(
     (garment: RailGarment, size: string, quantity = 1) => {
-      const safeAddQty = Math.max(1, Math.min(MAX_ITEM_QTY, Math.floor(quantity)));
+      const safeAddQty = Math.max(
+        1,
+        Math.min(MAX_ITEM_QTY, Math.floor(quantity))
+      );
       const lineId = `${garment.id}__${size}`;
       setItems((prev) => {
         const idx = prev.findIndex((i) => i.lineId === lineId);
@@ -132,9 +190,18 @@ export function BagProvider({ children }: { children: React.ReactNode }) {
         setToastMessage((curr) =>
           curr?.includes(garment.title) ? null : curr
         );
-      }, 3800);
+      }, 3600);
     },
     []
+  );
+
+  const buyNow = useCallback(
+    (garment: RailGarment, size: string, quantity = 1) => {
+      addItem(garment, size, quantity);
+      setStartInCheckout(true);
+      setIsOpen(true);
+    },
+    [addItem]
   );
 
   const updateQuantity = useCallback((lineId: string, delta: number) => {
@@ -142,7 +209,10 @@ export function BagProvider({ children }: { children: React.ReactNode }) {
       prev
         .map((item) =>
           item.lineId === lineId
-            ? { ...item, quantity: Math.min(MAX_ITEM_QTY, item.quantity + delta) }
+            ? {
+                ...item,
+                quantity: Math.min(MAX_ITEM_QTY, item.quantity + delta),
+              }
             : item
         )
         .filter((item) => item.quantity > 0)
@@ -169,52 +239,84 @@ export function BagProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
-  const buildWhatsAppOrderUrl = useCallback(() => {
-    const phone = judithBoutique.whatsappNumber?.replace(/\D/g, "") || "573000000000";
-    if (items.length === 0) {
-      const text = encodeURIComponent(
-        "Hola Judith, estoy recorriendo el perchero 3D de tu tienda web en Mingueo y quiero hacerte una consulta."
+  const buildWhatsAppOrderUrl = useCallback(
+    (details?: OrderCustomerDetails) => {
+      const phone =
+        judithBoutique.whatsappNumber?.replace(/\D/g, "") || "573000000000";
+      if (items.length === 0) {
+        const text = encodeURIComponent(
+          "Hola Judith Buti, estoy viendo tu tienda web y me gustaría hacer un pedido."
+        );
+        return `https://wa.me/${phone}?text=${text}`;
+      }
+
+      const lines = items.map(
+        (i, idx) =>
+          `${idx + 1}. *${i.garment.title}* (${i.garment.colorLabel}) · Talla: *${i.size}* · Cant: ${i.quantity} · $${(
+            i.garment.priceAmount * i.quantity
+          ).toLocaleString("es-CO")} COP`
       );
-      return `https://wa.me/${phone}?text=${text}`;
-    }
 
-    const lines = items.map(
-      (i, idx) =>
-        `${idx + 1}. *${i.garment.title} ${i.garment.colorLabel}* (${i.garment.id.toUpperCase()}) · Talla: *${i.size}* · Cant: ${i.quantity} · $${(
-          i.garment.priceAmount * i.quantity
-        ).toLocaleString("es-CO")} COP`
-    );
+      const messageParts = [
+        `Hola Judith Buti, quiero confirmar este pedido desde la tienda web:`,
+        "",
+        ...lines,
+        "",
+        `*Total estimado:* $${subtotalCop.toLocaleString("es-CO")} COP`,
+      ];
 
-    const shippingNote =
-      subtotalCop >= FREE_SHIPPING_COP
-        ? "¡Aplica para Envío Nacional Gratis!"
-        : "Entrega en Mingueo / Dibulla o envío nacional";
+      if (details) {
+        messageParts.push("");
+        messageParts.push(`*Datos del pedido:*`);
+        if (details.fullName.trim()) {
+          messageParts.push(`• Nombre: ${details.fullName.trim()}`);
+        }
+        if (details.phone.trim()) {
+          messageParts.push(`• Contacto: ${details.phone.trim()}`);
+        }
+        if (details.city.trim()) {
+          messageParts.push(`• Ciudad: ${details.city.trim()}`);
+        }
+        if (details.address.trim()) {
+          messageParts.push(`• Dirección / Entrega: ${details.address.trim()}`);
+        }
+        if (details.paymentMethod.trim()) {
+          messageParts.push(`• Medio de pago: ${details.paymentMethod.trim()}`);
+        }
+        if (details.notes?.trim()) {
+          messageParts.push(`• Notas / Medidas: ${details.notes.trim()}`);
+        }
+      }
 
-    const fullMessage = [
-      `Hola Judith, armé este pedido desde el *Perchero 3D de Judith Buti (Mingueo, Dibulla)*:`,
-      "",
-      ...lines,
-      "",
-      `*Subtotal:* $${subtotalCop.toLocaleString("es-CO")} COP`,
-      `*Envío:* ${shippingNote}`,
-      "",
-      `¿Me confirmas disponibilidad para coordinar el pago y la entrega?`,
-    ].join("\n");
+      messageParts.push("");
+      messageParts.push(
+        "Quedo atenta para confirmar disponibilidad y concretar el pago."
+      );
 
-    return `https://wa.me/${phone}?text=${encodeURIComponent(fullMessage)}`;
-  }, [items, subtotalCop]);
+      return `https://wa.me/${phone}?text=${encodeURIComponent(
+        messageParts.join("\n")
+      )}`;
+    },
+    [items, subtotalCop]
+  );
 
   const value = useMemo(
     () => ({
       items,
       totalCount,
       subtotalCop,
-      freeShippingThresholdCop: FREE_SHIPPING_COP,
       isOpen,
+      startInCheckout,
       toastMessage,
+      isCustomOrderOpen,
+      customOrderPrefill,
       openBag,
+      openCheckout,
       closeBag,
+      openCustomOrder,
+      closeCustomOrder,
       addItem,
+      buyNow,
       updateQuantity,
       removeItem,
       clearBag,
@@ -225,10 +327,17 @@ export function BagProvider({ children }: { children: React.ReactNode }) {
       totalCount,
       subtotalCop,
       isOpen,
+      startInCheckout,
       toastMessage,
+      isCustomOrderOpen,
+      customOrderPrefill,
       openBag,
+      openCheckout,
       closeBag,
+      openCustomOrder,
+      closeCustomOrder,
       addItem,
+      buyNow,
       updateQuantity,
       removeItem,
       clearBag,

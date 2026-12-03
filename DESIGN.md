@@ -12,10 +12,9 @@
 - `--text-muted`: `#7C7770` (Metadatos, tallas y etiquetas secundarias)
 - `--border-subtle`: `rgba(21, 20, 18, 0.09)` (Divisores horizontales mínimos; prohibidos bordes de caja alrededor de tarjetas o botones)
 
-## Tipografía Editorial de Temporada
-- **Display (`--font-display`):** `Instrument Serif` (peso 400 regular + itálica natural, tracking `-0.02em`)
-- **UI & Cuerpo (`--font-sans`):** `Plus Jakarta Sans` (pesos 400–700, números tabulares en precios)
-- **Códigos & Tallas (`--font-mono`):** `JetBrains Mono` (`tabular-nums`, solo para índices `01..06`, tallas y etiquetas técnicas)
+## Tipografía Editorial Sobria y Minimalista
+- **Display (`--font-display`):** `Cormorant Garamond` (pesos 300–500, proporciones clásicas sobrias y minimalistas)
+- **UI, Precios & Cuerpo (`--font-sans` / `--font-mono`):** `Inter` (pesos 300–600, `tabular-nums` en precios y tallas)
 
 ## Reglas Anti-Slop y Mobile-First
 - Cero fuentes anchas brutales en navegación móvil; menú móvil en `Plus Jakarta Sans` de `20px` con ritmo limpio.

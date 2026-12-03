@@ -1,8 +1,9 @@
 import { StorefrontClientShell } from "@/components/store/StorefrontClientShell";
 import { judithBoutique } from "@/content/site";
-import { RAIL_GARMENTS } from "@/content/rail-data";
+import { RAIL_GARMENTS, SHOWCASE_PRODUCTS } from "@/content/rail-data";
 
 export default function HomePage() {
+  const allProducts = [...SHOWCASE_PRODUCTS, ...RAIL_GARMENTS];
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -22,7 +23,7 @@ export default function HomePage() {
       },
       {
         "@type": "ItemList",
-        itemListElement: RAIL_GARMENTS.map((g, idx) => ({
+        itemListElement: allProducts.map((g, idx) => ({
           "@type": "ListItem",
           position: idx + 1,
           item: {

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
 import { RAIL_GARMENTS, type RailGarment } from "@/content/rail-data";
 import { useBag } from "./BagContext";
 
@@ -10,14 +11,99 @@ const clamp = (v: number, min: number, max: number) =>
   Math.max(min, Math.min(max, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const easeSmooth = (t: number) => t * t * (3 - 2 * t);
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-interface SpringNode {
+// Dimensiones y proporciones exactas medidas en los masters PNG (canvas 700x980 front, 320x980 side)
+// Ápice del gancho fotográfico en y=18px, apoyo interior sobre la barra en y=22px (22/980 = 0.02245)
+const HOOK_CONTACT_NORM_Y = 22 / 980;
+const PLANE_FRONT_W = 700 / 980;
+const PLANE_H = 1.0;
+
+interface GarmentMetrics {
+  frontRatio: number; // ancho real de tela / 980
+  sideRatio: number;  // ancho real de perfil / 980
+  turnDir: 1 | -1;    // sentido natural de giro según orientación del perfil
+}
+
+const GARMENT_METRICS: GarmentMetrics[] = [
+  { frontRatio: 474 / 980, sideRatio: 188 / 980, turnDir: 1 },  // g1
+  { frontRatio: 500 / 980, sideRatio: 227 / 980, turnDir: -1 }, // g2
+  { frontRatio: 396 / 980, sideRatio: 239 / 980, turnDir: 1 },  // g3
+  { frontRatio: 395 / 980, sideRatio: 160 / 980, turnDir: 1 },  // g4
+  { frontRatio: 405 / 980, sideRatio: 268 / 980, turnDir: 1 },  // g5
+  { frontRatio: 445 / 980, sideRatio: 213 / 980, turnDir: 1 },  // g6
+  { frontRatio: 374 / 980, sideRatio: 235 / 980, turnDir: 1 },  // g7
+  { frontRatio: 473 / 980, sideRatio: 279 / 980, turnDir: 1 },  // g8
+  { frontRatio: 345 / 980, sideRatio: 180 / 980, turnDir: 1 },  // g9
+];
+
+const VERTEX_SHADER = `
+  uniform float uBend;
+  varying vec2 vUv;
+  varying float vShade;
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+
+    // Relieve cilíndrico sutil SOLO durante el giro intermedio; 0.0 exacto en reposo (side) y frente (front)
+    float xNorm = (uv.x - 0.5) * 2.0;
+    float yFromTop = 1.0 - uv.y;
+    float bodyEnvelope = smoothstep(0.14, 0.30, yFromTop) * smoothstep(1.0, 0.90, yFromTop);
+    pos.z += (1.0 - xNorm * xNorm) * uBend * bodyEnvelope;
+
+    vec3 n = normalize(vec3(-xNorm * uBend * 3.8 * bodyEnvelope, 0.02, 1.0));
+    vec3 normalView = normalize(normalMatrix * n);
+    vec3 lightDir = normalize(vec3(0.12, 0.32, 0.94));
+    float diff = dot(normalView, lightDir);
+    vShade = mix(0.97, 1.015, clamp(diff * 0.5 + 0.5, 0.0, 1.0));
+
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+const FRAGMENT_SHADER = `
+  uniform sampler2D uMapSide;
+  uniform sampler2D uMapFront;
+  uniform float uFade;
+  uniform float uSideScaleX;
+  uniform float uFrontScaleX;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying float vShade;
+
+  vec4 sampleClamped(sampler2D tex, vec2 uv) {
+    if (uv.x < 0.002 || uv.x > 0.998 || uv.y < 0.002 || uv.y > 0.998) {
+      return vec4(0.0);
+    }
+    return texture2D(tex, uv);
+  }
+
+  void main() {
+    float sideUvX = (vUv.x - 0.5) * (700.0 / 320.0) / max(uSideScaleX, 0.05) + 0.5;
+    float frontUvX = (vUv.x - 0.5) / max(uFrontScaleX, 0.05) + 0.5;
+
+    vec4 colS = uFade < 0.999 ? sampleClamped(uMapSide, vec2(sideUvX, vUv.y)) : vec4(0.0);
+    vec4 colF = uFade > 0.001 ? sampleClamped(uMapFront, vec2(frontUvX, vUv.y)) : vec4(0.0);
+
+    float alpha = mix(colS.a, colF.a, uFade) * uOpacity;
+    if (alpha < 0.08) discard;
+
+    // Mezcla limpia sin halo oscuro ni transparencia hacia el fondo
+    vec3 rgbS = colS.a > 0.02 ? colS.rgb : colF.rgb;
+    vec3 rgbF = colF.a > 0.02 ? colF.rgb : colS.rgb;
+    vec3 col = mix(rgbS, rgbF, uFade) * vShade;
+
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+interface GarmentNode {
   x: number;
   tx: number;
-  xv: number;
-  p: number;
+  rawP: number;
   tp: number;
-  pv: number;
   a: number;
   av: number;
   ta: number;
@@ -36,7 +122,6 @@ function MinimalHookSvg({
       className="wr-hook-svg"
       aria-hidden="true"
     >
-      {/* Parte trasera del gancho detrás de la barra horizontal */}
       <path
         d="M 10.2 10.5 C 10.2 6.2 11.8 4.2 14 4.2"
         fill="none"
@@ -44,16 +129,6 @@ function MinimalHookSvg({
         strokeWidth="1.8"
         strokeLinecap="round"
       />
-      {/* Sombra de apoyo del metal sobre la barra */}
-      <path
-        d="M 14 31 L 14 15.5 C 14 12.2 18 11.2 18 7.6 C 18 5.0 16.2 4.2 14 4.2"
-        fill="none"
-        stroke="rgba(0,0,0,0.16)"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        transform="translate(0.45 0.6)"
-      />
-      {/* Gancho metálico grafito apoyado justo al ras sobre la barra */}
       <path
         d="M 14 31 L 14 15.5 C 14 12.2 18 11.2 18 7.6 C 18 5.0 16.2 4.2 14 4.2"
         fill="none"
@@ -61,27 +136,17 @@ function MinimalHookSvg({
         strokeWidth="1.85"
         strokeLinecap="round"
       />
-      {/* Brillo especular fino para realismo metálico */}
-      <path
-        d="M 14 30 L 14 15.5 C 14 12.2 18 11.2 18 7.6 C 18 5.2 16.3 4.4 14.2 4.3"
-        fill="none"
-        stroke="#D8D5CE"
-        strokeWidth="0.55"
-        strokeLinecap="round"
-        transform="translate(-0.3 -0.2)"
-      />
     </svg>
   );
 }
 
 export function Hangar3DRail() {
-  const { addItem, openBag } = useBag();
-  const [activeIdx, setActiveIdx] = useState<number>(-1);
+  const { addItem, openBag, openCustomOrder } = useBag();
   const [focusedIdx, setFocusedIdx] = useState<number>(2);
   const [openIdx, setOpenIdx] = useState<number>(-1);
-  const [activeView, setActiveView] = useState<
-    "front" | "side" | "back" | "wear"
-  >("front");
+  const [activeView, setActiveView] = useState<"front" | "side" | "back">(
+    "front"
+  );
   const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>(
     () => {
       const init: Record<string, string> = {};
@@ -95,24 +160,35 @@ export function Hangar3DRail() {
   const [isFlying, setIsFlying] = useState(false);
 
   const trackRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const swingRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const hookRefs = useRef<(SVGSVGElement | null)[]>([]);
   const tagRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const sideImgRefs = useRef<(HTMLImageElement | null)[]>([]);
-  const frontImgRefs = useRef<(HTMLImageElement | null)[]>([]);
+  const sideFallbackRefs = useRef<(HTMLImageElement | null)[]>([]);
+  const frontFallbackRefs = useRef<(HTMLImageElement | null)[]>([]);
   const shadowRefs = useRef<(HTMLSpanElement | null)[]>([]);
 
-  const targetIdxRef = useRef<number>(-1);
-  const lastPointerXRef = useRef<number | null>(null);
-  const nodesRef = useRef<SpringNode[]>(
+  // Control de estado en escritorio: hover directo o auto-pase pausado
+  const hoveredIdxRef = useRef<number>(-1);
+  const autoTargetIdxRef = useRef<number>(2);
+  const autoTurnIdxRef = useRef<number>(2);
+  const autoPhaseRef = useRef<"show" | "rest">("show");
+  const isHoveringDesktopRef = useRef<boolean>(false);
+  const pauseAutoBeatsRef = useRef<number>(0);
+
+  // Control de cámara en móvil
+  const camPosRef = useRef<number>(2);
+  const camTargetRef = useRef<number>(2);
+  const prevCamRef = useRef<number>(2);
+  const pauseMobileCyclesRef = useRef<number>(0);
+  const wasDesktopRef = useRef<boolean>(true);
+
+  const nodesRef = useRef<GarmentNode[]>(
     RAIL_GARMENTS.map((_, i) => ({
-      x: (i - (RAIL_GARMENTS.length - 1) / 2) * 120,
-      tx: (i - (RAIL_GARMENTS.length - 1) / 2) * 120,
-      xv: 0,
-      p: 0,
-      tp: 0,
-      pv: 0,
+      x: (i - (RAIL_GARMENTS.length - 1) / 2) * 115,
+      tx: (i - (RAIL_GARMENTS.length - 1) / 2) * 115,
+      rawP: i === 2 ? 1 : 0,
+      tp: i === 2 ? 1 : 0,
       a: 0,
       av: 0,
       ta: 0,
@@ -120,10 +196,6 @@ export function Hangar3DRail() {
     }))
   );
 
-  const camPosRef = useRef<number>(2);
-  const camTargetRef = useRef<number>(2);
-  const prevCamRef = useRef<number>(2);
-  const pauseCyclesRef = useRef<number>(0);
   const dragRef = useRef<{
     active: boolean;
     source: "touch" | "pointer" | null;
@@ -144,222 +216,563 @@ export function Hangar3DRail() {
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-    let raf = 0;
+    const trackEl = trackRef.current;
+    const canvasEl = canvasRef.current;
+    if (!trackEl) return;
 
-    const tick = () => {
-      const w = trackRef.current?.clientWidth ?? 0;
-      const n = RAIL_GARMENTS.length;
+    const n = RAIL_GARMENTS.length;
+    let renderer: THREE.WebGLRenderer | null = null;
+    let scene: THREE.Scene | null = null;
+    let camera: THREE.OrthographicCamera | null = null;
+    const pivots: THREE.Group[] = [];
+    const materials: THREE.ShaderMaterial[] = [];
+    const textures: THREE.Texture[] = [];
+    const geometries: THREE.BufferGeometry[] = [];
+    const texReady = Array.from({ length: n }, () => ({
+      side: false,
+      front: false,
+    }));
+    let webglReady = false;
+
+    if (canvasEl) {
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvasEl,
+          alpha: true,
+          antialias: true,
+          powerPreference: "high-performance",
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+        scene = new THREE.Scene();
+        camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+
+        // Pivote exacto en (0, 0) = apoyo del gancho fotográfico sobre la barra
+        const sharedGeo = new THREE.PlaneGeometry(PLANE_FRONT_W, PLANE_H, 28, 36);
+        sharedGeo.translate(0, -PLANE_H / 2 + HOOK_CONTACT_NORM_Y, 0);
+        geometries.push(sharedGeo);
+
+        const loader = new THREE.TextureLoader();
+
+        for (let i = 0; i < n; i++) {
+          const texSide = loader.load(RAIL_GARMENTS[i].images.side, () => {
+            texReady[i].side = true;
+          });
+          texSide.colorSpace = THREE.SRGBColorSpace;
+          texSide.anisotropy = 4;
+          textures.push(texSide);
+
+          const texFront = loader.load(RAIL_GARMENTS[i].images.front, () => {
+            texReady[i].front = true;
+          });
+          texFront.colorSpace = THREE.SRGBColorSpace;
+          texFront.anisotropy = 4;
+          textures.push(texFront);
+
+          const mat = new THREE.ShaderMaterial({
+            vertexShader: VERTEX_SHADER,
+            fragmentShader: FRAGMENT_SHADER,
+            uniforms: {
+              uMapSide: { value: texSide },
+              uMapFront: { value: texFront },
+              uFade: { value: i === 2 ? 1.0 : 0.0 },
+              uSideScaleX: { value: 1.0 },
+              uFrontScaleX: { value: 1.0 },
+              uBend: { value: 0.0 },
+              uOpacity: { value: 1.0 },
+            },
+            transparent: true,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
+          materials.push(mat);
+
+          const mesh = new THREE.Mesh(sharedGeo, mat);
+          const pivot = new THREE.Group();
+          pivot.add(mesh);
+          scene.add(pivot);
+          pivots.push(pivot);
+        }
+
+        webglReady = true;
+      } catch {
+        webglReady = false;
+      }
+    }
+
+    let lastW = 0;
+    let lastH = 0;
+    let raf = 0;
+    let isHeroVisible = true;
+    let lastNow = performance.now();
+
+    const tick = (now: number) => {
+      if (!isHeroVisible) {
+        raf = 0;
+        return;
+      }
+      const dtSec = clamp((now - lastNow) / 1000, 0.004, 0.05);
+      const dt = dtSec * 60;
+      lastNow = now;
+
+      const w = trackEl.clientWidth;
+      const h = trackEl.clientHeight;
       const nodes = nodesRef.current;
 
-      if (w >= 768) {
-        const target = targetIdxRef.current;
-        const frontW = clamp(w * 0.25, 220, 340);
-        const avail = Math.max(320, w - 24 - frontW);
-        const slotSide = avail / Math.max(1, n - 1);
-        const gap = clamp(slotSide * 0.22, 10, 34);
-        const sideW = clamp(slotSide - gap, 44, 128);
+      // La barra horizontal está en y=0..4px de .wr-track; anclamos el apoyo del gancho en y=2px
+      const barContactY = 2;
+      const baseBoxH = Math.max(250, h - 10);
+      const pxPerUnit = baseBoxH / PLANE_H;
+
+      if (webglReady && renderer && camera && w > 0 && h > 0) {
+        if (w !== lastW || h !== lastH) {
+          lastW = w;
+          lastH = h;
+          renderer.setSize(w, h, false);
+        }
+        const halfW = w / (2 * pxPerUnit);
+        const halfH = h / (2 * pxPerUnit);
+        if (
+          Math.abs(camera.right - halfW) > 0.0001 ||
+          Math.abs(camera.top - halfH) > 0.0001
+        ) {
+          camera.left = -halfW;
+          camera.right = halfW;
+          camera.top = halfH;
+          camera.bottom = -halfH;
+          camera.updateProjectionMatrix();
+        }
+        camera.position.set(0, 0, 10);
+      }
+
+      const barWorldY = (h / 2 - barContactY) / pxPerUnit;
+      const isDesktop = w >= 768;
+
+      if (w > 0 && isDesktop !== wasDesktopRef.current) {
+        wasDesktopRef.current = isDesktop;
+        if (!isDesktop) {
+          camPosRef.current = autoTurnIdxRef.current;
+          camTargetRef.current = autoTurnIdxRef.current;
+        } else {
+          const synced = ((Math.round(camTargetRef.current) % n) + n) % n;
+          autoTurnIdxRef.current = synced;
+          autoTargetIdxRef.current = synced;
+          autoPhaseRef.current = "show";
+        }
+      }
+
+      if (w > 0 && isDesktop) {
+        // MODO ESCRITORIO:
+        // Todas las prendas cuelgan de perfil (side) 100% rectas a lo largo de la barra.
+        // Solo la prenda bajo hover (o la de turno en auto-pase) gira suavemente a frente.
+        const activeTarget =
+          hoveredIdxRef.current >= 0
+            ? hoveredIdxRef.current
+            : autoTargetIdxRef.current;
 
         for (let i = 0; i < n; i++) {
           const it = nodes[i];
-          it.tp = i === target ? 1 : 0;
+          it.tp = i === activeTarget ? 1 : 0;
+
           if (reduced) {
-            it.p = it.tp;
-            it.pv = 0;
-          } else {
-            it.pv = (it.pv + (it.tp - it.p) * 0.08) * 0.8;
-            it.p += it.pv;
-            if (Math.abs(it.tp - it.p) < 0.001 && Math.abs(it.pv) < 0.001) {
-              it.p = it.tp;
-              it.pv = 0;
+            it.rawP = it.tp;
+          } else if (it.rawP !== it.tp) {
+            const duration = it.tp > it.rawP ? 0.92 : 0.86;
+            const step = dtSec / duration;
+            if (it.tp > it.rawP) {
+              it.rawP = Math.min(1, it.rawP + step);
+            } else {
+              it.rawP = Math.max(0, it.rawP - step);
             }
           }
         }
 
-        const widths = nodes.map(
-          (it) => lerp(sideW, frontW, clamp(it.p, 0, 1)) + gap
-        );
-        const total = widths.reduce((a, b) => a + b, 0);
-        let cur = -total / 2;
+        // Espaciado adaptativo por silueta real: cero amontonamiento en cualquier ancho de escritorio
+        const sideScaleBase = 0.88;
+        const frontScaleBase = 1.04;
+        const sideGap = clamp(w * 0.022, 16, 30);
+        const frontExtraGap = clamp(w * 0.032, 24, 44);
+
+        const rawSlotWidths = nodes.map((it, i) => {
+          const e = easeInOutCubic(it.rawP);
+          const m = GARMENT_METRICS[i];
+          const bodySidePx = m.sideRatio * baseBoxH * sideScaleBase;
+          const bodyFrontPx = m.frontRatio * baseBoxH * frontScaleBase;
+          return lerp(bodySidePx + sideGap, bodyFrontPx + frontExtraGap, e);
+        });
+
+        const rawTotalW = rawSlotWidths.reduce((acc, v) => acc + v, 0);
+        const maxRackSpan = Math.max(420, Math.min(w - 116, 1120));
+        const fitFactor = rawTotalW > maxRackSpan ? maxRackSpan / rawTotalW : 1;
+
+        let cursorX = -(rawTotalW * fitFactor) / 2;
         for (let i = 0; i < n; i++) {
-          nodes[i].tx = cur + widths[i] / 2;
-          cur += widths[i];
+          const slotW = rawSlotWidths[i] * fitFactor;
+          nodes[i].tx = cursorX + slotW / 2;
+          cursorX += slotW;
         }
+
+        const posLerp = 1 - Math.exp(-8.5 * dtSec);
 
         for (let i = 0; i < n; i++) {
           const it = nodes[i];
-          const prevXv = it.xv;
+          const prevX = it.x;
+          it.x = reduced ? it.tx : lerp(it.x, it.tx, posLerp);
+          if (Math.abs(it.tx - it.x) < 0.08) it.x = it.tx;
+          const vx = (it.x - prevX) / Math.max(dtSec * 60, 0.25);
+
+          const e = easeInOutCubic(it.rawP);
+          const m = GARMENT_METRICS[i];
+          const scale = lerp(sideScaleBase, frontScaleBase, e) * fitFactor;
 
           if (reduced) {
-            it.x = it.tx;
-            it.xv = 0;
             it.a = 0;
             it.ta = 0;
           } else {
-            it.xv = (it.xv + (it.tx - it.x) * 0.07) * 0.8;
-            it.x += it.xv;
+            // Péndulo mínimo amortiguado solo al desplazarse; exactamente 0.0° en reposo
+            it.av = (it.av + vx * -0.028 * dt + (0 - it.a) * 0.14 * dt) * Math.pow(0.76, dt);
+            it.a = clamp(it.a + it.av * dt, -0.45, 0.45);
+            if (Math.abs(it.a) < 0.004 && Math.abs(it.av) < 0.004) {
+              it.a = 0;
+              it.av = 0;
+            }
 
-            const accel = it.xv - prevXv;
-            it.av += accel * -0.15;
-            it.av = (it.av + (0 - it.a) * 0.08) * 0.85;
-            it.a = clamp(it.a + it.av, -1.8, 1.8);
-
-            it.tav += accel * -0.4;
-            it.tav = (it.tav + (0 - it.ta) * 0.075) * 0.84;
-            it.ta = clamp(it.ta + it.tav, -7, 7);
+            it.tav = (it.tav + vx * -0.14 * dt + (0 - it.ta) * 0.11 * dt) * Math.pow(0.80, dt);
+            it.ta = clamp(it.ta + it.tav * dt, -2.5, 2.5);
           }
+
+          // Geometría continua del giro Lado -> Frente -> Lado:
+          // - En reposo (e=0): side 100% plano, 0° de rotación, 0 deformación
+          // - En tránsito (e~0.42): ancho de side y front emparejados exactamente al cruzar
+          // - De frente (e=1): front 100% plano, 0° de rotación, 0 deformación
+          const handoffRatio = clamp((m.sideRatio * 1.2) / m.frontRatio, 0.42, 0.88);
+          const sideScaleX = lerp(1.0, 1.2, clamp(e / 0.48, 0, 1));
+          const frontScaleX = lerp(
+            handoffRatio,
+            1.0,
+            easeSmooth(clamp((e - 0.30) / 0.70, 0, 1))
+          );
+          const fade = clamp((e - 0.28) / 0.26, 0, 1);
+          const fadeSmooth = easeSmooth(fade);
+
+          // Giro suave de la percha en el eje Y que vuelve a 0° en ambos extremos
+          const yawDeg = m.turnDir * Math.sin(Math.PI * e) * 18;
+          const bend = Math.sin(Math.PI * e) * 0.032;
 
           const el = itemRefs.current[i];
           const swing = swingRefs.current[i];
-          const hook = hookRefs.current[i];
           const tag = tagRefs.current[i];
-          const sideImg = sideImgRefs.current[i];
-          const frontImg = frontImgRefs.current[i];
+          const sideFallback = sideFallbackRefs.current[i];
+          const frontFallback = frontFallbackRefs.current[i];
           const shadow = shadowRefs.current[i];
-          if (!el || !sideImg || !frontImg) continue;
 
-          const t = clamp(it.p, 0, 1);
-          const e = easeSmooth(t);
-          const z = e * 84;
-          const scale = 0.94 + e * 0.14;
-
-          el.style.opacity = "1";
-          el.style.pointerEvents = "auto";
-          el.style.transform = `translate3d(${it.x.toFixed(1)}px, 0, ${z.toFixed(1)}px) scale(${scale.toFixed(3)})`;
-          el.style.zIndex = String(
-            i === target
-              ? 50
-              : Math.round(30 - Math.abs(i - (target >= 0 ? target : 2.5)) * 4)
-          );
+          if (el) {
+            const hitW = rawSlotWidths[i] * fitFactor;
+            el.style.width = `${hitW.toFixed(1)}px`;
+            el.style.marginLeft = `${(-hitW / 2).toFixed(1)}px`;
+            el.style.opacity = "1";
+            el.style.pointerEvents = "auto";
+            el.style.transform = `translate3d(${it.x.toFixed(1)}px, 0, ${(e * 28).toFixed(1)}px)`;
+            el.style.zIndex = String(
+              i === activeTarget
+                ? 50
+                : Math.round(30 - Math.abs(i - (activeTarget >= 0 ? activeTarget : 4)) * 2)
+            );
+          }
 
           if (swing) {
             swing.style.transform = `rotateZ(${it.a.toFixed(2)}deg)`;
           }
-          if (hook) {
-            hook.style.transform = `rotateY(${((1 - e) * 48).toFixed(1)}deg)`;
-          }
           if (tag) {
-            tag.style.opacity = clamp((e - 0.15) * 1.18, 0, 1).toFixed(2);
-            tag.style.transform = `translate3d(${(e * 8).toFixed(1)}px, 0, 0) rotateZ(${(it.ta + (1 - e) * 2).toFixed(2)}deg)`;
+            const tagOp = clamp((e - 0.58) * 2.4, 0, 1);
+            tag.style.opacity = tagOp.toFixed(2);
+            tag.style.transform = `translate3d(${(e * 6).toFixed(1)}px, 0, 12px) rotateZ(${(it.ta + (1 - e) * 0.6).toFixed(2)}deg)`;
           }
 
-          const sideOp = clamp(1 - e * 1.15, 0, 1);
-          const frontOp = clamp((e - 0.14) * 1.16, 0, 1);
-          sideImg.style.opacity = sideOp.toFixed(3);
-          sideImg.style.transform = `rotateY(${(e * 28).toFixed(1)}deg)`;
-          frontImg.style.opacity = frontOp.toFixed(3);
-          frontImg.style.transform = `rotateY(${((1 - e) * -28).toFixed(1)}deg)`;
+          const useWebGL =
+            webglReady &&
+            pivots[i] &&
+            materials[i] &&
+            texReady[i].side &&
+            texReady[i].front;
+
+          if (useWebGL) {
+            const pivot = pivots[i];
+            const mat = materials[i];
+            pivot.visible = true;
+            pivot.position.set(it.x / pxPerUnit, barWorldY, e * 0.6);
+            pivot.rotation.set(
+              0,
+              (yawDeg * Math.PI) / 180,
+              (-it.a * Math.PI) / 180
+            );
+            pivot.scale.setScalar(scale);
+
+            mat.uniforms.uFade.value = fadeSmooth;
+            mat.uniforms.uSideScaleX.value = sideScaleX;
+            mat.uniforms.uFrontScaleX.value = frontScaleX;
+            mat.uniforms.uBend.value = bend;
+            mat.uniforms.uOpacity.value = 1.0;
+
+            if (sideFallback) sideFallback.style.opacity = "0";
+            if (frontFallback) frontFallback.style.opacity = "0";
+          } else {
+            if (pivots[i]) pivots[i].visible = false;
+            if (sideFallback && frontFallback) {
+              const imgScale = scale;
+              sideFallback.style.opacity = (1 - fadeSmooth).toFixed(3);
+              sideFallback.style.transform = `scale(${(imgScale * sideScaleX).toFixed(3)}, ${imgScale.toFixed(3)}) rotateY(${yawDeg.toFixed(1)}deg)`;
+              frontFallback.style.opacity = fadeSmooth.toFixed(3);
+              frontFallback.style.transform = `scale(${(imgScale * frontScaleX).toFixed(3)}, ${imgScale.toFixed(3)}) rotateY(${yawDeg.toFixed(1)}deg)`;
+            }
+          }
 
           if (shadow) {
-            shadow.style.transform = `translateX(-50%) scaleX(${(0.42 + e * 0.52).toFixed(3)})`;
+            const shadowScaleX = lerp(0.32, 0.72, e) * fitFactor;
+            shadow.style.transform = `translateX(-50%) scaleX(${shadowScaleX.toFixed(3)})`;
+            shadow.style.opacity = (e * 0.44).toFixed(2);
           }
         }
       } else if (w > 0) {
+        // MODO MÓVIL (< 768px): centro absoluto + 2 vecinas 100% verticales, simétricas y completamente dentro del encuadre
         const camGoal = camTargetRef.current;
         const camCur = camPosRef.current;
+        const alphaCam = 1 - Math.pow(1 - 0.095, dt);
         const cam =
           reduced || dragRef.current.active
             ? camGoal
-            : camCur + (camGoal - camCur) * 0.095;
-        camPosRef.current = Math.abs(camGoal - cam) < 0.0008 ? camGoal : cam;
-
-        const camVel = camPosRef.current - prevCamRef.current;
+            : camCur + (camGoal - camCur) * alphaCam;
+        camPosRef.current = Math.abs(camGoal - cam) < 0.0006 ? camGoal : cam;
         prevCamRef.current = camPosRef.current;
 
-        const itemW = Math.min(260, Math.max(210, w * 0.56));
-        const sideScale = 0.64;
-        const sideHalfW = (itemW * sideScale) / 2;
-        const sideOffset = Math.min(156, Math.max(96, w / 2 - sideHalfW - 8));
+        const centerScale = 0.9;
+        const sideScale = 0.76;
+        const cFloor = Math.floor(camPosRef.current);
+        const c0 = ((cFloor % n) + n) % n;
+        const c1 = (c0 + 1) % n;
+        const cFrac = camPosRef.current - cFloor;
+        const halfCenter =
+          lerp(
+            GARMENT_METRICS[c0].frontRatio,
+            GARMENT_METRICS[c1].frontRatio,
+            cFrac
+          ) *
+          baseBoxH *
+          centerScale *
+          0.5;
+        const mobileGap = clamp(w * 0.072, 20, 34);
 
         for (let i = 0; i < n; i++) {
           const it = nodes[i];
-          const el = itemRefs.current[i];
-          const swing = swingRefs.current[i];
-          const hook = hookRefs.current[i];
-          const tag = tagRefs.current[i];
-          const sideImg = sideImgRefs.current[i];
-          const frontImg = frontImgRefs.current[i];
-          const shadow = shadowRefs.current[i];
-          if (!el || !sideImg || !frontImg) continue;
+          const m = GARMENT_METRICS[i];
 
           let rel = i - camPosRef.current;
           rel = ((rel % n) + n) % n;
           if (rel > n / 2) rel -= n;
           const dist = Math.abs(rel);
-          const t = clamp(1 - dist, 0, 1);
-          const e = easeSmooth(t);
 
-          if (reduced) {
-            it.a = 0;
-            it.ta = 0;
-          } else {
-            it.av += camVel * 1.0;
-            it.av = (it.av + (0 - it.a) * 0.08) * 0.85;
-            it.a = clamp(it.a + it.av, -1.3, 1.3);
+          // Solo la prenda que llega al centro gira a frente; las vecinas cuelgan 100% rectas a plomo
+          const e = easeInOutCubic(clamp(1 - dist / 0.68, 0, 1));
+          const scale = lerp(sideScale, centerScale, e);
 
-            it.tav += camVel * 2.8;
-            it.tav = (it.tav + (0 - it.ta) * 0.075) * 0.85;
-            it.ta = clamp(it.ta + it.tav, -5.5, 5.5);
+          // Cero inclinación lateral en móvil para caída vertical impecable
+          it.a = 0;
+          it.av = 0;
+          it.ta = 0;
+          it.tav = 0;
+
+          const halfSelf = m.sideRatio * baseBoxH * sideScale * 0.5;
+          const maxSafeCenter = Math.max(82, w * 0.5 - halfSelf - 18);
+          const unitStep = Math.min(
+            halfCenter + mobileGap + halfSelf,
+            maxSafeCenter
+          );
+          const x =
+            Math.sign(rel) *
+            (Math.min(dist, 1) * unitStep +
+              Math.max(0, dist - 1) * (unitStep * 0.85));
+
+          const neighborOpacity = lerp(0.88, 1.0, e);
+          const edgeFade =
+            dist <= 1.04 ? 1 : clamp((1.3 - dist) / 0.26, 0, 1);
+          const itemOpacity = neighborOpacity * edgeFade;
+
+          const handoffRatio = clamp((m.sideRatio * 1.2) / m.frontRatio, 0.42, 0.88);
+          const sideScaleX = lerp(1.0, 1.2, clamp(e / 0.48, 0, 1));
+          const frontScaleX = lerp(
+            handoffRatio,
+            1.0,
+            easeSmooth(clamp((e - 0.30) / 0.70, 0, 1))
+          );
+          const fadeSmooth = easeSmooth(clamp((e - 0.28) / 0.26, 0, 1));
+          const yawDeg = m.turnDir * Math.sin(Math.PI * e) * 18;
+          const bend = Math.sin(Math.PI * e) * 0.032;
+
+          const el = itemRefs.current[i];
+          const swing = swingRefs.current[i];
+          const tag = tagRefs.current[i];
+          const sideFallback = sideFallbackRefs.current[i];
+          const frontFallback = frontFallbackRefs.current[i];
+          const shadow = shadowRefs.current[i];
+
+          if (el) {
+            const hitW = lerp(90, 190, e);
+            el.style.width = `${hitW.toFixed(1)}px`;
+            el.style.marginLeft = `${(-hitW / 2).toFixed(1)}px`;
+            el.style.opacity = itemOpacity.toFixed(3);
+            el.style.pointerEvents = dist <= 1.15 ? "auto" : "none";
+            el.style.transform = `translate3d(${x.toFixed(1)}px, 0, ${(e * 24).toFixed(1)}px)`;
+            el.style.zIndex = String(Math.round(50 - dist * 12));
           }
-
-          const x = rel * sideOffset;
-          const z = e * 32;
-          const scale = sideScale + e * (1 - sideScale);
-          const itemOpacity =
-            dist <= 0.92 ? 1 : clamp((1.16 - dist) / 0.24, 0, 1);
-
-          el.style.opacity = itemOpacity.toFixed(3);
-          el.style.pointerEvents = dist <= 1.18 ? "auto" : "none";
-          el.style.transform = `translate3d(${x.toFixed(1)}px, 0, ${z.toFixed(1)}px) scale(${scale.toFixed(3)})`;
-          el.style.zIndex = String(Math.round(45 - dist * 12));
 
           if (swing) {
             swing.style.transform = `rotateZ(${it.a.toFixed(2)}deg)`;
           }
-          if (hook) {
-            hook.style.transform = `rotateY(${((1 - e) * 42).toFixed(1)}deg)`;
-          }
           if (tag) {
-            tag.style.opacity = clamp((e - 0.42) * 1.72, 0, 1).toFixed(2);
-            tag.style.transform = `translate3d(${(e * 6).toFixed(1)}px, 0, 0) rotateZ(${(it.ta + (1 - e) * 1.5).toFixed(2)}deg)`;
+            tag.style.opacity = clamp((e - 0.55) * 2.2, 0, 1).toFixed(2);
+            tag.style.transform = `translate3d(${(e * 6).toFixed(1)}px, 0, 12px) rotateZ(${(it.ta + (1 - e) * 0.5).toFixed(2)}deg)`;
           }
 
-          const sideOp = clamp(1 - Math.max(0, e - 0.12) * 1.35, 0, 1);
-          const frontOp = clamp((e - 0.34) * 1.52, 0, 1);
-          sideImg.style.opacity = sideOp.toFixed(3);
-          sideImg.style.transform = `rotateY(${(e * 14).toFixed(1)}deg)`;
-          frontImg.style.opacity = frontOp.toFixed(3);
-          frontImg.style.transform = `rotateY(${((1 - e) * -14).toFixed(1)}deg)`;
+          const useWebGL =
+            webglReady &&
+            pivots[i] &&
+            materials[i] &&
+            texReady[i].side &&
+            texReady[i].front;
+
+          if (useWebGL) {
+            const pivot = pivots[i];
+            const mat = materials[i];
+            pivot.visible = itemOpacity > 0.015;
+            pivot.position.set(x / pxPerUnit, barWorldY, e * 0.5 - dist * 0.08);
+            pivot.rotation.set(
+              0,
+              (yawDeg * Math.PI) / 180,
+              (-it.a * Math.PI) / 180
+            );
+            pivot.scale.setScalar(scale);
+
+            mat.uniforms.uFade.value = fadeSmooth;
+            mat.uniforms.uSideScaleX.value = sideScaleX;
+            mat.uniforms.uFrontScaleX.value = frontScaleX;
+            mat.uniforms.uBend.value = bend;
+            mat.uniforms.uOpacity.value = itemOpacity;
+
+            if (sideFallback) sideFallback.style.opacity = "0";
+            if (frontFallback) frontFallback.style.opacity = "0";
+          } else {
+            if (pivots[i]) pivots[i].visible = false;
+            if (sideFallback && frontFallback) {
+              sideFallback.style.opacity = (itemOpacity * (1 - fadeSmooth)).toFixed(3);
+              sideFallback.style.transform = `scale(${(scale * sideScaleX).toFixed(3)}, ${scale.toFixed(3)}) rotateY(${yawDeg.toFixed(1)}deg)`;
+              frontFallback.style.opacity = (itemOpacity * fadeSmooth).toFixed(3);
+              frontFallback.style.transform = `scale(${(scale * frontScaleX).toFixed(3)}, ${scale.toFixed(3)}) rotateY(${yawDeg.toFixed(1)}deg)`;
+            }
+          }
 
           if (shadow) {
-            shadow.style.transform = `translateX(-50%) scaleX(${(0.45 + e * 0.48).toFixed(3)})`;
+            shadow.style.transform = `translateX(-50%) scaleX(${lerp(0.32, 0.72, e).toFixed(3)})`;
+            shadow.style.opacity = (itemOpacity * e * 0.44).toFixed(2);
           }
         }
+      }
+
+      if (webglReady && renderer && scene && camera && w > 0 && h > 0) {
+        renderer.render(scene, camera);
       }
 
       raf = requestAnimationFrame(tick);
     };
 
+    const observer =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some((entry) => entry.isIntersecting);
+              isHeroVisible = visible;
+              if (visible && !raf) {
+                lastNow = performance.now();
+                raf = requestAnimationFrame(tick);
+              } else if (!visible && raf) {
+                cancelAnimationFrame(raf);
+                raf = 0;
+              }
+            },
+            { rootMargin: "120px 0px" }
+          )
+        : null;
+    observer?.observe(trackEl);
+
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      observer?.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+      for (const tex of textures) tex.dispose();
+      for (const mat of materials) mat.dispose();
+      for (const geo of geometries) geo.dispose();
+      renderer?.dispose();
+    };
   }, []);
 
+  // Auto-pase pausado y elegante:
+  // En escritorio: exhibe la prenda de frente ~3.8s, vuelve a quedar 100% recta de perfil (~1.15s) y avanza a la siguiente.
+  // Se detiene inmediatamente al poner el mouse encima en escritorio.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const n = RAIL_GARMENTS.length;
-    const timer = window.setInterval(() => {
-      if (window.innerWidth >= 768) return;
-      if (openIdx >= 0 || dragRef.current.active) return;
-      if (pauseCyclesRef.current > 0) {
-        pauseCyclesRef.current -= 1;
+    let phaseTimeout = 0;
+
+    const scheduleNext = (delayMs: number) => {
+      phaseTimeout = window.setTimeout(runStep, delayMs);
+    };
+
+    const runStep = () => {
+      if (
+        openIdx >= 0 ||
+        dragRef.current.active ||
+        (window.innerWidth >= 768 && isHoveringDesktopRef.current)
+      ) {
+        scheduleNext(600);
         return;
       }
 
-      const nextCam = Math.round(camTargetRef.current) + 1;
-      camTargetRef.current = nextCam;
-      setFocusedIdx(((nextCam % n) + n) % n);
-    }, 4200);
+      if (pauseAutoBeatsRef.current > 0) {
+        pauseAutoBeatsRef.current -= 1;
+        scheduleNext(600);
+        return;
+      }
 
-    return () => window.clearInterval(timer);
+      if (window.innerWidth >= 768) {
+        if (autoPhaseRef.current === "show") {
+          // Vuelve suavemente a colocarse de perfil recta antes de girar la siguiente
+          autoPhaseRef.current = "rest";
+          autoTargetIdxRef.current = -1;
+          scheduleNext(1150);
+        } else {
+          const next = (autoTurnIdxRef.current + 1) % n;
+          autoTurnIdxRef.current = next;
+          autoPhaseRef.current = "show";
+          autoTargetIdxRef.current = next;
+          camTargetRef.current = next;
+          setFocusedIdx(next);
+          scheduleNext(4100);
+        }
+      } else {
+        if (pauseMobileCyclesRef.current > 0) {
+          pauseMobileCyclesRef.current -= 1;
+          scheduleNext(2600);
+          return;
+        }
+        const nextCam = Math.round(camTargetRef.current) + 1;
+        camTargetRef.current = nextCam;
+        setFocusedIdx(((nextCam % n) + n) % n);
+        scheduleNext(4800);
+      }
+    };
+
+    scheduleNext(4000);
+    return () => window.clearTimeout(phaseTimeout);
   }, [openIdx]);
 
   useEffect(() => {
@@ -370,7 +783,7 @@ export function Hangar3DRail() {
     const onTouchStart = (e: TouchEvent) => {
       if (window.innerWidth >= 768 || e.touches.length !== 1) return;
       const t = e.touches[0];
-      pauseCyclesRef.current = 2;
+      pauseMobileCyclesRef.current = 2;
       dragRef.current = {
         active: true,
         source: "touch",
@@ -400,9 +813,9 @@ export function Hangar3DRail() {
       if (!d.moved) return;
 
       e.preventDefault();
-      pauseCyclesRef.current = 2;
+      pauseMobileCyclesRef.current = 2;
       const w = track.clientWidth || 360;
-      const dragPxPerItem = Math.max(68, w * 0.22);
+      const dragPxPerItem = Math.max(72, w * 0.22);
       const nextCam = d.startCam - dx / dragPxPerItem;
       camTargetRef.current = nextCam;
       camPosRef.current = nextCam;
@@ -414,7 +827,7 @@ export function Hangar3DRail() {
       if (!d.active || d.source !== "touch") return;
       d.active = false;
       d.source = null;
-      pauseCyclesRef.current = 2;
+      pauseMobileCyclesRef.current = 2;
       const snapped = Math.round(camTargetRef.current);
       camTargetRef.current = snapped;
       setFocusedIdx(((snapped % n) + n) % n);
@@ -438,44 +851,32 @@ export function Hangar3DRail() {
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (openIdx >= 0) {
-        if (e.key === "Escape") setOpenIdx(-1);
-        else if (e.key === "ArrowRight") {
-          const next = (openIdx + 1) % RAIL_GARMENTS.length;
-          setOpenIdx(next);
-          targetIdxRef.current = next;
-          camTargetRef.current = Math.round(camTargetRef.current) + 1;
-          setActiveIdx(next);
-          setFocusedIdx(next);
-          setActiveView("front");
-        } else if (e.key === "ArrowLeft") {
-          const prev =
-            (openIdx - 1 + RAIL_GARMENTS.length) % RAIL_GARMENTS.length;
-          setOpenIdx(prev);
-          targetIdxRef.current = prev;
-          camTargetRef.current = Math.round(camTargetRef.current) - 1;
-          setActiveIdx(prev);
-          setFocusedIdx(prev);
-          setActiveView("front");
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [openIdx]);
-
-  const hoverGarment = (idx: number) => {
-    targetIdxRef.current = idx;
-    setActiveIdx(idx);
-    if (idx >= 0) setFocusedIdx(idx);
+  const hoverDesktopGarment = (idx: number) => {
+    hoveredIdxRef.current = idx;
+    if (idx >= 0) {
+      autoTurnIdxRef.current = idx;
+      autoTargetIdxRef.current = idx;
+      autoPhaseRef.current = "show";
+      camTargetRef.current = idx;
+      setFocusedIdx(idx);
+    }
   };
 
-  const focusMobileGarment = (idx: number) => {
-    pauseCyclesRef.current = 2;
+  const focusGarment = (idx: number) => {
     const n = RAIL_GARMENTS.length;
     const targetMod = ((idx % n) + n) % n;
+
+    if (window.innerWidth >= 768) {
+      pauseAutoBeatsRef.current = 12;
+      autoTurnIdxRef.current = targetMod;
+      autoTargetIdxRef.current = targetMod;
+      autoPhaseRef.current = "show";
+      camTargetRef.current = targetMod;
+      setFocusedIdx(targetMod);
+      return;
+    }
+
+    pauseMobileCyclesRef.current = 2;
     const curRound = Math.round(camTargetRef.current);
     const curMod = ((curRound % n) + n) % n;
     let delta = targetMod - curMod;
@@ -485,18 +886,53 @@ export function Hangar3DRail() {
     setFocusedIdx(targetMod);
   };
 
-  const stepMobileGarment = (delta: number) => {
-    pauseCyclesRef.current = 2;
-    const n = RAIL_GARMENTS.length;
-    const nextCam = Math.round(camTargetRef.current) + delta;
-    camTargetRef.current = nextCam;
-    setFocusedIdx(((nextCam % n) + n) % n);
-  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const n = RAIL_GARMENTS.length;
+      if (openIdx >= 0) {
+        if (e.key === "Escape") setOpenIdx(-1);
+        else if (e.key === "ArrowRight") {
+          const next = (openIdx + 1) % n;
+          setOpenIdx(next);
+          autoTurnIdxRef.current = next;
+          autoTargetIdxRef.current = next;
+          camTargetRef.current = Math.round(camTargetRef.current) + 1;
+          setFocusedIdx(next);
+          setActiveView("front");
+        } else if (e.key === "ArrowLeft") {
+          const prev = (openIdx - 1 + n) % n;
+          setOpenIdx(prev);
+          autoTurnIdxRef.current = prev;
+          autoTargetIdxRef.current = prev;
+          camTargetRef.current = Math.round(camTargetRef.current) - 1;
+          setFocusedIdx(prev);
+          setActiveView("front");
+        }
+      } else if (e.key === "ArrowRight") {
+        pauseAutoBeatsRef.current = 12;
+        const next = (autoTurnIdxRef.current + 1) % n;
+        autoTurnIdxRef.current = next;
+        autoTargetIdxRef.current = next;
+        autoPhaseRef.current = "show";
+        camTargetRef.current = Math.round(camTargetRef.current) + 1;
+        setFocusedIdx(next);
+      } else if (e.key === "ArrowLeft") {
+        pauseAutoBeatsRef.current = 12;
+        const prev = (autoTurnIdxRef.current - 1 + n) % n;
+        autoTurnIdxRef.current = prev;
+        autoTargetIdxRef.current = prev;
+        autoPhaseRef.current = "show";
+        camTargetRef.current = Math.round(camTargetRef.current) - 1;
+        setFocusedIdx(prev);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openIdx]);
 
   const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch" || window.innerWidth >= 768) return;
-    pauseCyclesRef.current = 2;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pauseMobileCyclesRef.current = 2;
     dragRef.current = {
       active: true,
       source: "pointer",
@@ -508,16 +944,25 @@ export function Hangar3DRail() {
   };
 
   const handleTrackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (window.innerWidth >= 768) {
-      if (lastPointerXRef.current !== null && targetIdxRef.current >= 0) {
-        const dx = clamp(e.clientX - lastPointerXRef.current, -18, 18);
-        const activeNode = nodesRef.current[targetIdxRef.current];
-        if (activeNode) {
-          activeNode.av += dx * -0.007;
-          activeNode.tav += dx * -0.018;
+    // En escritorio, si el cursor se mueve entre ranuras, mantenemos seguimiento suave
+    if (window.innerWidth >= 768 && e.pointerType !== "touch") {
+      const track = trackRef.current;
+      if (!track) return;
+      const rect = track.getBoundingClientRect();
+      const relX = e.clientX - (rect.left + rect.width / 2);
+      let nearest = -1;
+      let bestDist = 72;
+      for (let i = 0; i < RAIL_GARMENTS.length; i++) {
+        const d = Math.abs(relX - nodesRef.current[i].x);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = i;
         }
       }
-      lastPointerXRef.current = e.clientX;
+      if (nearest >= 0 && nearest !== hoveredIdxRef.current) {
+        isHoveringDesktopRef.current = true;
+        hoverDesktopGarment(nearest);
+      }
       return;
     }
 
@@ -531,25 +976,22 @@ export function Hangar3DRail() {
     }
     if (!d.moved) return;
 
-    pauseCyclesRef.current = 2;
+    pauseMobileCyclesRef.current = 2;
     const n = RAIL_GARMENTS.length;
     const w = trackRef.current?.clientWidth ?? 360;
-    const dragPxPerItem = Math.max(68, w * 0.22);
+    const dragPxPerItem = Math.max(80, w * 0.2);
     const nextCam = d.startCam - dx / dragPxPerItem;
     camTargetRef.current = nextCam;
     camPosRef.current = nextCam;
     setFocusedIdx(((Math.round(nextCam) % n) + n) % n);
   };
 
-  const handleTrackPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleTrackPointerEnd = () => {
     const d = dragRef.current;
     if (!d.active || d.source !== "pointer") return;
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
     d.active = false;
     d.source = null;
-    pauseCyclesRef.current = 2;
+    pauseMobileCyclesRef.current = 2;
     const n = RAIL_GARMENTS.length;
     const snapped = Math.round(camTargetRef.current);
     camTargetRef.current = snapped;
@@ -640,46 +1082,51 @@ export function Hangar3DRail() {
     ? modalGarment.variants.find((v) => v.size === activeSize)?.available ??
       true
     : false;
-  const showFocusedBar = activeIdx >= 0;
 
   return (
     <section
       id="perchero"
       aria-label="Perchero interactivo de Judith Buti"
-      className="wr-room relative flex min-h-[calc(100svh-8px)] w-full flex-col justify-between gap-2 px-5 pt-20 pb-6 text-[#151412] md:min-h-[100svh] sm:px-10 sm:pt-24 sm:pb-10"
+      className="wr-room relative flex min-h-[calc(100svh-8px)] w-full flex-col justify-between gap-2 pt-20 pb-6 text-[#151412] md:min-h-[100svh] sm:pt-20 sm:pb-7"
     >
-      {/* H1 accesible para SEO sin recargar visualmente el encabezado del perchero */}
-      <h1 className="sr-only">
-        Judith Buti — Siluetas del Caribe · Colección en barra
-      </h1>
-
-      {/* Eyebrow limpio centrado encima del perchero (exacto al video) */}
+      {/* Encabezado sobrio: 1 línea limpia en móvil, editorial completo en escritorio */}
       <div
-        className={`wr-stage-fade relative z-10 mx-auto flex w-full max-w-[1440px] justify-center text-center ${
+        className={`wr-stage-fade relative z-10 mx-auto flex w-full max-w-[900px] flex-col items-center px-5 text-center sm:px-10 ${
           modalGarment ? "pointer-events-none opacity-0" : "opacity-100"
         }`}
       >
-        <p className="eyebrow">
+        <p className="eyebrow hidden md:inline-flex">
           <span
             className="inline-block size-1.5 rounded-full bg-[#B83227]"
             aria-hidden="true"
           />
-          Colección en barra · 09 piezas
+          Mingueo, La Guajira · Series cortas &amp; a medida
+        </p>
+        <h1 className="font-display mt-1 text-[29px] font-normal leading-[1.08] tracking-[-0.015em] text-[#151412] md:mt-2 sm:text-[40px] md:text-[48px]">
+          Siluetas del Caribe cortadas a mano
+        </h1>
+        <p className="mt-2 hidden max-w-[48ch] text-[13.5px] font-light leading-relaxed text-[#4D4A46] md:block">
+          Explora cada pieza en el perchero o solicita tu talla exacta con entalle artesanal en taller.
         </p>
       </div>
 
-      {/* ESCENARIO CENTRAL DEL PERCHERO (se desvanece suavemente al abrir zoom de prenda) */}
+      {/* ESCENARIO CENTRAL DEL PERCHERO (100% centrado sin desplazamiento lateral) */}
       <div
-        className={`wr-stage wr-stage-fade mx-auto w-full max-w-[1220px] py-1 md:my-auto md:py-2 ${
+        className={`wr-stage wr-stage-fade relative mx-auto w-full py-1 md:my-auto md:max-w-[1220px] md:py-2 ${
           modalGarment
             ? "pointer-events-none scale-[0.98] opacity-0"
             : "scale-100 opacity-100"
         }`}
-        onMouseLeave={() => {
-          lastPointerXRef.current = null;
+        onMouseEnter={() => {
           if (window.innerWidth >= 768) {
-            targetIdxRef.current = -1;
-            setActiveIdx(-1);
+            isHoveringDesktopRef.current = true;
+          }
+        }}
+        onMouseLeave={() => {
+          if (window.innerWidth >= 768) {
+            isHoveringDesktopRef.current = false;
+            hoveredIdxRef.current = -1;
+            pauseAutoBeatsRef.current = 3;
           }
         }}
       >
@@ -699,12 +1146,18 @@ export function Hangar3DRail() {
         <div
           ref={trackRef}
           className="wr-track"
-          aria-label="Perchero interactivo: desliza o toca una prenda"
+          aria-label="Perchero interactivo: pasa el cursor o desliza para explorar cada prenda"
           onPointerDown={handleTrackPointerDown}
           onPointerMove={handleTrackPointerMove}
           onPointerUp={handleTrackPointerEnd}
           onPointerCancel={handleTrackPointerEnd}
         >
+          <canvas
+            ref={canvasRef}
+            className="pointer-events-none absolute inset-0 z-[3] h-full w-full"
+            aria-hidden="true"
+          />
+
           {RAIL_GARMENTS.map((g, idx) => (
             <button
               key={g.id}
@@ -713,25 +1166,23 @@ export function Hangar3DRail() {
               }}
               type="button"
               onMouseEnter={() => {
-                if (window.innerWidth >= 768) hoverGarment(idx);
+                if (window.innerWidth >= 768) {
+                  isHoveringDesktopRef.current = true;
+                  hoverDesktopGarment(idx);
+                }
               }}
               onFocus={() => {
-                if (window.innerWidth >= 768) hoverGarment(idx);
-                else focusMobileGarment(idx);
+                focusGarment(idx);
               }}
               onClick={() => {
                 if (dragRef.current.moved) return;
-                if (window.innerWidth < 768) {
-                  if (idx !== focusedIdx) focusMobileGarment(idx);
-                  else {
-                    setOpenIdx(idx);
-                    setActiveView("front");
-                  }
-                } else {
-                  hoverGarment(idx);
-                  setOpenIdx(idx);
-                  setActiveView("front");
+                if (window.innerWidth < 768 && idx !== focusedIdx) {
+                  focusGarment(idx);
+                  return;
                 }
+                focusGarment(idx);
+                setOpenIdx(idx);
+                setActiveView("front");
               }}
               aria-label={`${g.title} — ${g.priceFormatted} COP`}
               className="wr-item"
@@ -742,18 +1193,12 @@ export function Hangar3DRail() {
                 }}
                 className="wr-swing"
               >
-                <MinimalHookSvg
-                  svgRef={(el) => {
-                    hookRefs.current[idx] = el;
-                  }}
-                />
-
-                {/* Etiqueta colgante de papel conservada */}
+                {/* Etiqueta colgante de papel (solo escritorio para no tapar mangas en móvil) */}
                 <div
                   ref={(el) => {
                     tagRefs.current[idx] = el;
                   }}
-                  className="wr-tag"
+                  className="wr-tag hidden md:block"
                   aria-hidden="true"
                 >
                   <svg viewBox="0 0 54 54" className="wr-string">
@@ -767,36 +1212,37 @@ export function Hangar3DRail() {
                   </div>
                 </div>
 
-                {/* Prenda limpia (topY=14) alineada exactamente al gancho */}
+                {/* Capas DOM visibles mientras cargan texturas WebGL o si WebGL no está activo */}
                 <div className="wr-garment-box">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     ref={(el) => {
-                      sideImgRefs.current[idx] = el;
+                      sideFallbackRefs.current[idx] = el;
                     }}
                     src={g.images.side}
                     alt=""
-                    width={450}
-                    height={800}
-                    fetchPriority={idx <= 3 ? "high" : "auto"}
+                    width={320}
+                    height={980}
+                    fetchPriority={idx <= 4 ? "high" : "auto"}
                     decoding="async"
                     draggable={false}
                     className="wr-garment-layer"
+                    style={{ opacity: idx === 2 ? 0 : 1 }}
                   />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     ref={(el) => {
-                      frontImgRefs.current[idx] = el;
+                      frontFallbackRefs.current[idx] = el;
                     }}
                     src={g.images.front}
                     alt={`${g.title} en ${g.colorLabel}`}
-                    width={600}
-                    height={800}
-                    fetchPriority={idx <= 2 ? "high" : "auto"}
+                    width={700}
+                    height={980}
+                    fetchPriority={idx === 2 ? "high" : "auto"}
                     decoding="async"
                     draggable={false}
                     className="wr-garment-layer"
-                    style={{ opacity: 0 }}
+                    style={{ opacity: idx === 2 ? 1 : 0 }}
                   />
                 </div>
               </div>
@@ -811,115 +1257,46 @@ export function Hangar3DRail() {
             </button>
           ))}
         </div>
-
-        {/* Controles táctiles rápidos para adelantar/atrasar en móvil */}
-        <div className="mt-1 flex items-center justify-center gap-3 md:hidden">
-          <button
-            type="button"
-            onClick={() => stepMobileGarment(-1)}
-            aria-label="Prenda anterior"
-            className="flex size-9 items-center justify-center rounded-full bg-white text-[14px] text-[#151412] shadow-xs active:scale-95 cursor-pointer"
-          >
-            ←
-          </button>
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#7C7770]">
-            Desliza o toca una prenda
-          </span>
-          <button
-            type="button"
-            onClick={() => stepMobileGarment(1)}
-            aria-label="Siguiente prenda"
-            className="flex size-9 items-center justify-center rounded-full bg-white text-[14px] text-[#151412] shadow-xs active:scale-95 cursor-pointer"
-          >
-            →
-          </button>
-        </div>
       </div>
 
-      {/* PIE MINIMALISTA CENTRADO (exacto al video):
-          - En desktop en reposo: frase breve + botón píldora "Ver colección"
-          - Con prenda enfocada o en móvil: cápsula flotante + título + precio */}
+      {/* PIE DEL HERO: sobrio, sin puntitos ni flechas */}
       <div
-        className={`wr-stage-fade relative z-10 mx-auto flex w-full max-w-[780px] flex-col items-center gap-2.5 text-center ${
+        className={`wr-stage-fade relative z-10 mx-auto flex w-full max-w-[780px] flex-col items-center gap-3.5 px-5 text-center sm:px-10 ${
           modalGarment ? "pointer-events-none opacity-0" : "opacity-100"
         }`}
       >
-        <div
-          className={`flex flex-col items-center gap-2.5 ${
-            showFocusedBar ? "flex" : "flex md:hidden"
-          }`}
-        >
-          <div className="wr-pill-bar">
-            <button
-              type="button"
-              onClick={() => {
-                setOpenIdx(focusedIdx);
-                setActiveView("front");
-              }}
-              className="text-[11.5px] font-semibold text-[#151412] hover:text-[#B83227] transition-colors cursor-pointer"
-            >
-              Ver prenda
-            </button>
-
-            <span className="h-3.5 w-px bg-[#151412]/12" aria-hidden="true" />
-
-            <div className="flex items-center gap-1.5" aria-label="Cambiar prenda">
-              {RAIL_GARMENTS.map((g, idx) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  aria-label={`Seleccionar ${g.title}`}
-                  aria-current={idx === focusedIdx ? "true" : undefined}
-                  onClick={() => {
-                    if (window.innerWidth < 768) {
-                      focusMobileGarment(idx);
-                    } else {
-                      hoverGarment(idx);
-                    }
-                  }}
-                  className={`wr-dot ${idx === focusedIdx ? "wr-dot--active" : ""}`}
-                />
-              ))}
-            </div>
-
-            <span className="h-3.5 w-px bg-[#151412]/12" aria-hidden="true" />
-
-            <Link
-              href={`/coleccion/${currentGarment.slug}`}
-              aria-label={`Ver ficha completa de ${currentGarment.title}`}
-              className="font-mono text-[11px] font-medium text-[#4D4A46] hover:text-[#151412]"
-            >
-              Ficha ↗
-            </Link>
-          </div>
-
-          <div>
-            <p className="font-display text-[24px] leading-none tracking-[-0.02em] sm:text-[28px]">
-              {currentGarment.title}
-            </p>
-            <p className="mt-1 font-mono text-[12px] text-[#4D4A46]">
-              {currentGarment.priceFormatted} COP · {currentGarment.colorLabel}
-            </p>
-          </div>
+        <div className="min-w-0">
+          <p className="font-display truncate text-[24px] font-normal leading-tight tracking-[-0.01em] sm:text-[28px]">
+            {currentGarment.title}
+          </p>
+          <p className="mt-0.5 text-[12px] font-medium tracking-[0.02em] text-[#4D4A46] tabular-nums">
+            {currentGarment.priceFormatted} COP
+            <span className="hidden md:inline"> · {currentGarment.colorLabel}</span>
+          </p>
         </div>
 
-        {/* Estado de reposo solo Desktop (exacto al 00:00 del video) */}
-        <div
-          className={`hidden flex-col items-center gap-3 ${
-            showFocusedBar ? "md:hidden" : "md:flex"
-          }`}
-        >
-          <p className="text-[13.5px] text-[#4D4A46]">
-            Siluetas del Caribe cortadas a mano en Mingueo. Pasa el cursor sobre
-            el perchero para explorar cada pieza.
-          </p>
-          <Link href="/coleccion" className="btn-secondary border border-[#151412]/10">
-            Ver colección completa
-          </Link>
+        <div className="grid w-full max-w-[330px] grid-cols-2 gap-2.5 md:flex md:w-auto md:max-w-none md:items-center md:justify-center md:gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setOpenIdx(focusedIdx);
+              setActiveView("front");
+            }}
+            className="btn-primary min-h-[42px] w-full justify-center px-4 text-[12px] tracking-[0.04em] md:w-auto md:px-6 md:text-[12.5px]"
+          >
+            Hacer pedido →
+          </button>
+          <button
+            type="button"
+            onClick={() => openCustomOrder(`Referencia perchero: ${currentGarment.title}`)}
+            className="btn-secondary min-h-[42px] w-full justify-center px-4 text-[12px] tracking-[0.04em] md:w-auto md:px-5 md:text-[12.5px]"
+          >
+            A medida
+          </button>
         </div>
       </div>
 
-      {/* VISTA DE ZOOM IN-SITU (estilo 00:05-00:06 del video: fondo limpio sin modal oscuro) */}
+      {/* VISTA DE ZOOM IN-SITU */}
       {modalGarment && (
         <div
           role="dialog"
@@ -932,7 +1309,6 @@ export function Hangar3DRail() {
             onClick={(e) => e.stopPropagation()}
             className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col justify-center gap-6 lg:grid lg:grid-cols-12 lg:items-center lg:gap-10"
           >
-            {/* Botón cerrar limpio arriba derecha */}
             <div className="flex items-center justify-between lg:col-span-12">
               <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#7C7770]">
                 No. {modalGarment.indexLabel} / 09 · {modalGarment.collectionName}
@@ -947,33 +1323,25 @@ export function Hangar3DRail() {
               </button>
             </div>
 
-            {/* Columna imagen protagonista en grande */}
             <div className="flex flex-col items-center lg:col-span-6">
               <div className="relative flex h-[38svh] min-h-[250px] w-full items-center justify-center sm:h-[460px]">
-                {activeView !== "wear" && (
-                  <div
-                    className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2"
-                    aria-hidden="true"
-                  >
-                    <MinimalHookSvg />
-                  </div>
-                )}
+                <div
+                  className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2"
+                  aria-hidden="true"
+                >
+                  <MinimalHookSvg />
+                </div>
                 <Image
                   src={modalGarment.images[activeView]}
                   alt={`${modalGarment.title} vista ${activeView}`}
                   fill
                   sizes="(min-width: 1024px) 460px, 92vw"
-                  className={
-                    activeView === "wear"
-                      ? "rounded-2xl object-cover shadow-md"
-                      : "object-contain pt-5 drop-shadow-[0_22px_28px_rgba(21,20,18,0.14)]"
-                  }
+                  className="object-contain pt-5 drop-shadow-[0_22px_28px_rgba(21,20,18,0.14)]"
                 />
               </div>
 
-              {/* Selector de 4 vistas estilo cápsula minimalista */}
               <div className="mt-4 inline-flex items-center gap-1 rounded-full bg-white p-1 shadow-xs">
-                {(["front", "side", "back", "wear"] as const).map((view) => (
+                {(["front", "side", "back"] as const).map((view) => (
                   <button
                     key={view}
                     type="button"
@@ -988,15 +1356,12 @@ export function Hangar3DRail() {
                       ? "Frente"
                       : view === "side"
                         ? "Lado"
-                        : view === "back"
-                          ? "Espalda"
-                          : "Puesta"}
+                        : "Espalda"}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Columna derecha: Detalles editoriales limpios */}
             <div className="flex flex-col justify-center lg:col-span-6">
               <h2 className="font-display text-[32px] leading-[1.0] tracking-[-0.02em] sm:text-[42px]">
                 {modalGarment.title}

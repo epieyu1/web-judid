@@ -7,7 +7,7 @@ import { InteractiveScrollShowcase } from "./InteractiveScrollShowcase";
 
 export function StorefrontClientShell() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#111113]">
+    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#151412]">
       <SiteHeader />
       <main className="flex-1">
         <Hangar3DRail />
