@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { judithBoutique } from "@/content/site";
 import { useBag } from "@/components/store/BagContext";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 function PaymentLogos() {
   return (
@@ -119,13 +120,10 @@ export function SiteFooter() {
           <div className="col-span-2 lg:col-span-4">
             <div className="flex flex-wrap items-center justify-between gap-4 lg:block">
               <div>
-                <Link
-                  href="/"
-                  className="font-display text-[23px] tracking-[0.08em] uppercase text-[#FAF8F5]"
-                >
-                  Judith Buti
+                <Link href="/" aria-label="Judith Boutique — Inicio">
+                  <BrandLogo variant="dark-bg" size="md" />
                 </Link>
-                <p className="mt-2 max-w-[32ch] text-[13px] leading-relaxed text-[#FAF8F5]/68">
+                <p className="mt-2.5 max-w-[32ch] text-[13px] leading-relaxed text-[#FAF8F5]/68">
                   Moda femenina confeccionada en series cortas y a medida desde
                   el Caribe colombiano.
                 </p>

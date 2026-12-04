@@ -713,19 +713,32 @@ export function InteractiveScrollShowcase() {
               filter: "brightness(0.78)",
             }}
           >
+            {/* Fondo ambiental difuminado suave para llenar los laterales sin recortar la foto */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/images/hero/judy-18-hero-playa.avif"
-              alt="Judith Peña Zabaleta en la costa de Dibulla, La Guajira"
-              width={1200}
-              height={1200}
+              src="/images/hero/judith-taller-nueva.avif"
+              alt=""
+              aria-hidden="true"
+              width={963}
+              height={1024}
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover object-[50%_22%]"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-center opacity-45 blur-2xl"
+            />
+            {/* Fotografía principal 100% completa y centrada en móvil y escritorio */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/hero/judith-taller-nueva.avif"
+              alt="Judith Peña Zabaleta en el taller de Judith Boutique"
+              width={963}
+              height={1024}
+              loading="lazy"
+              decoding="async"
+              className="relative z-[1] h-full w-full object-contain object-center"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#151412]/72 via-[#151412]/28 to-[#151412]/42"
+              className="absolute inset-0 z-[2] bg-gradient-to-t from-[#151412]/72 via-[#151412]/28 to-[#151412]/42"
             />
           </div>
 
@@ -735,7 +748,7 @@ export function InteractiveScrollShowcase() {
             viewBox="0 0 420 840"
             preserveAspectRatio="xMidYMid slice"
             shapeRendering="geometricPrecision"
-            className="pointer-events-none absolute inset-0 h-full w-full origin-center md:hidden"
+            className="pointer-events-none absolute inset-0 z-[3] h-full w-full origin-center md:hidden"
           >
             <defs>
               <radialGradient id="judith-veil-grad-m" cx="50%" cy="50%" r="65%">
@@ -754,11 +767,11 @@ export function InteractiveScrollShowcase() {
                   style={{
                     fontFamily: "var(--font-display), Georgia, serif",
                     fontWeight: 400,
-                    fontSize: "112px",
+                    fontSize: "54px",
                     letterSpacing: "0.02em",
                   }}
                 >
-                  JUDITH
+                  JUDITH BUTI
                 </text>
               </mask>
             </defs>
@@ -776,7 +789,7 @@ export function InteractiveScrollShowcase() {
             viewBox="0 0 1600 900"
             preserveAspectRatio="xMidYMid slice"
             shapeRendering="geometricPrecision"
-            className="pointer-events-none absolute inset-0 hidden h-full w-full origin-center md:block"
+            className="pointer-events-none absolute inset-0 z-[3] hidden h-full w-full origin-center md:block"
           >
             <defs>
               <radialGradient id="judith-veil-grad-d" cx="50%" cy="50%" r="68%">
@@ -795,11 +808,11 @@ export function InteractiveScrollShowcase() {
                   style={{
                     fontFamily: "var(--font-display), Georgia, serif",
                     fontWeight: 400,
-                    fontSize: "270px",
+                    fontSize: "190px",
                     letterSpacing: "0.02em",
                   }}
                 >
-                  JUDITH
+                  JUDITH BUTI
                 </text>
               </mask>
             </defs>

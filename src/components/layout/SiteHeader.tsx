@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useBag } from "@/components/store/BagContext";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { judithBoutique } from "@/content/site";
 
 const NAV_ITEMS = [
@@ -71,10 +72,10 @@ export function SiteHeader() {
           {/* Marca a la izquierda */}
           <Link
             href="/"
-            aria-label="Judith Buti — Inicio"
-            className="font-display text-[21px] tracking-[0.06em] uppercase text-[#151412] sm:text-[24px]"
+            aria-label="Judith Boutique — Inicio"
+            className="shrink-0"
           >
-            Judith Buti
+            <BrandLogo variant="light-bg" size="md" />
           </Link>
 
           {/* Navegación centrada (escritorio) */}
@@ -176,10 +177,8 @@ export function SiteHeader() {
           <div>
             <div className="flex items-center justify-between pb-6">
               <div>
-                <span className="font-display text-[21px] tracking-[0.06em] uppercase text-[#151412]">
-                  Judith Buti
-                </span>
-                <p className="mt-0.5 font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#7C7770]">
+                <BrandLogo variant="light-bg" size="sm" />
+                <p className="mt-1 font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#7C7770]">
                   Mingueo · La Guajira
                 </p>
               </div>

@@ -23,6 +23,7 @@
     --drop-shadow-xs: 0 1px 1px rgb(0 0 0 / 0.05);
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
     --blur-md: 12px;
+    --blur-2xl: 40px;
     --default-transition-duration: 150ms;
     --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     --default-font-family: var(--font-inter), system-ui, sans-serif;
@@ -253,6 +254,12 @@
   .z-50 {
     z-index: 50;
   }
+  .z-\[1\] {
+    z-index: 1;
+  }
+  .z-\[2\] {
+    z-index: 2;
+  }
   .z-\[3\] {
     z-index: 3;
   }
@@ -365,6 +372,10 @@
   .size-2\.5 {
     width: calc(var(--spacing) * 2.5);
     height: calc(var(--spacing) * 2.5);
+  }
+  .size-7 {
+    width: calc(var(--spacing) * 7);
+    height: calc(var(--spacing) * 7);
   }
   .size-8 {
     width: calc(var(--spacing) * 8);
@@ -580,6 +591,12 @@
     --tw-scale-z: 100%;
     scale: var(--tw-scale-x) var(--tw-scale-y);
   }
+  .scale-110 {
+    --tw-scale-x: 110%;
+    --tw-scale-y: 110%;
+    --tw-scale-z: 110%;
+    scale: var(--tw-scale-x) var(--tw-scale-y);
+  }
   .scale-\[0\.98\] {
     scale: 0.98;
   }
@@ -787,6 +804,9 @@
   .border-\[\#151412\]\/16 {
     border-color: color-mix(in oklab, #151412 16%, transparent);
   }
+  .border-\[\#151412\]\/22 {
+    border-color: color-mix(in oklab, #151412 22%, transparent);
+  }
   .border-\[\#FAF8F5\]\/8 {
     border-color: color-mix(in oklab, #FAF8F5 8%, transparent);
   }
@@ -862,11 +882,17 @@
   .bg-\[\#F2EDE6\] {
     background-color: #F2EDE6;
   }
+  .bg-\[\#F2EDE6\]\/85 {
+    background-color: color-mix(in oklab, #F2EDE6 85%, transparent);
+  }
   .bg-\[\#F4EFE7\] {
     background-color: #F4EFE7;
   }
   .bg-\[\#FAF8F5\] {
     background-color: #FAF8F5;
+  }
+  .bg-\[\#FAF8F5\]\/6 {
+    background-color: color-mix(in oklab, #FAF8F5 6%, transparent);
   }
   .bg-\[\#FAF8F5\]\/12 {
     background-color: color-mix(in oklab, #FAF8F5 12%, transparent);
@@ -929,8 +955,8 @@
   .object-cover {
     object-fit: cover;
   }
-  .object-\[50\%_22\%\] {
-    object-position: 50% 22%;
+  .object-center {
+    object-position: center;
   }
   .object-top {
     object-position: top;
@@ -1154,20 +1180,20 @@
   .text-\[17px\] {
     font-size: 17px;
   }
+  .text-\[18\.5px\] {
+    font-size: 18.5px;
+  }
+  .text-\[19\.5px\] {
+    font-size: 19.5px;
+  }
   .text-\[19px\] {
     font-size: 19px;
   }
   .text-\[20px\] {
     font-size: 20px;
   }
-  .text-\[21px\] {
-    font-size: 21px;
-  }
   .text-\[22px\] {
     font-size: 22px;
-  }
-  .text-\[23px\] {
-    font-size: 23px;
   }
   .text-\[24px\] {
     font-size: 24px;
@@ -1255,6 +1281,10 @@
     --tw-tracking: -0.02em;
     letter-spacing: -0.02em;
   }
+  .tracking-\[-0\.04em\] {
+    --tw-tracking: -0.04em;
+    letter-spacing: -0.04em;
+  }
   .tracking-\[-0\.005em\] {
     --tw-tracking: -0.005em;
     letter-spacing: -0.005em;
@@ -1290,10 +1320,6 @@
   .tracking-\[0\.06em\] {
     --tw-tracking: 0.06em;
     letter-spacing: 0.06em;
-  }
-  .tracking-\[0\.08em\] {
-    --tw-tracking: 0.08em;
-    letter-spacing: 0.08em;
   }
   .tracking-\[0\.12em\] {
     --tw-tracking: 0.12em;
@@ -1338,6 +1364,9 @@
   }
   .text-\[\#B83227\] {
     color: #B83227;
+  }
+  .text-\[\#E46B5E\] {
+    color: #E46B5E;
   }
   .text-\[\#ED1C24\] {
     color: #ED1C24;
@@ -1401,6 +1430,9 @@
   .opacity-35 {
     opacity: 35%;
   }
+  .opacity-45 {
+    opacity: 45%;
+  }
   .opacity-100 {
     opacity: 100%;
   }
@@ -1437,6 +1469,10 @@
   }
   .ring-\[\#151412\]\/10 {
     --tw-ring-color: color-mix(in oklab, #151412 10%, transparent);
+  }
+  .blur-2xl {
+    --tw-blur: blur(var(--blur-2xl));
+    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
   }
   .brightness-90 {
     --tw-brightness: brightness(90%);
@@ -1525,6 +1561,10 @@
   .outline-none {
     --tw-outline-style: none;
     outline-style: none;
+  }
+  .select-none {
+    -webkit-user-select: none;
+    user-select: none;
   }
   @media (hover: hover) {
     .group-hover\:translate-x-0\.5:is(:where(.group):hover *) {
@@ -1740,8 +1780,11 @@
     .sm\:text-\[21px\] {
       font-size: 21px;
     }
-    .sm\:text-\[24px\] {
-      font-size: 24px;
+    .sm\:text-\[22px\] {
+      font-size: 22px;
+    }
+    .sm\:text-\[23px\] {
+      font-size: 23px;
     }
     .sm\:text-\[28px\] {
       font-size: 28px;
