@@ -88,17 +88,8 @@ export function SiteHeader() {
             </Suspense>
           </nav>
 
-          {/* Acciones a la derecha (SIN lupa): A medida · Bolsa · Menú 2 barras */}
+          {/* Acciones a la derecha (SIN lupa ni botón extra): Bolsa · Menú 2 barras */}
           <div className="flex items-center gap-2 sm:gap-2.5">
-            <button
-              type="button"
-              onClick={() => openCustomOrder()}
-              aria-label="Solicitar confección a medida"
-              className="hidden min-h-[36px] items-center rounded-full bg-[#F2EDE6] px-3.5 text-[12px] font-medium text-[#151412] transition-colors hover:bg-[#E7D6C0] sm:inline-flex cursor-pointer"
-            >
-              A medida
-            </button>
-
             <button
               type="button"
               data-bag-trigger

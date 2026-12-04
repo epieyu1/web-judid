@@ -7,6 +7,7 @@ import { SmoothScroll } from "@/components/providers/SmoothScroll";
 import { BagProvider } from "@/components/store/BagContext";
 import { BagDrawer } from "@/components/store/BagDrawer";
 import { CustomOrderModal } from "@/components/store/CustomOrderModal";
+import { BrandStitchIntro } from "@/components/ui/BrandStitchIntro";
 
 const cormorant = localFont({
   src: [
@@ -120,6 +121,7 @@ export default function RootLayout({
           </>
         )}
         <BagProvider>
+          <BrandStitchIntro />
           <Suspense fallback={null}>
             <SmoothScroll />
           </Suspense>

@@ -121,7 +121,7 @@ export function SiteFooter() {
             <div className="flex flex-wrap items-center justify-between gap-4 lg:block">
               <div>
                 <Link href="/" aria-label="Judith Boutique — Inicio">
-                  <BrandLogo variant="dark-bg" size="md" />
+                  <BrandLogo variant="dark-bg" size="md" repeatIntervalMs={0} />
                 </Link>
                 <p className="mt-2.5 max-w-[32ch] text-[13px] leading-relaxed text-[#FAF8F5]/68">
                   Moda femenina confeccionada en series cortas y a medida desde
